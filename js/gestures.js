@@ -214,8 +214,9 @@ export class Gestures {
     }
     const now = e.timeStamp || performance.now();
     const dtm = Math.max(1, now - p.lt);
-    p.vx = lerp(p.vx, ((e.clientX - p.lx) / dtm) * 1000, 0.5);
-    p.vy = lerp(p.vy, ((e.clientY - p.ly) / dtm) * 1000, 0.5);
+    const [mdx, mdy] = this.laid(e.clientX - p.lx, e.clientY - p.ly);
+    p.vx = lerp(p.vx, (mdx / dtm) * 1000, 0.5);
+    p.vy = lerp(p.vy, (mdy / dtm) * 1000, 0.5);
     p.lx = p.x = e.clientX;
     p.ly = p.y = e.clientY;
     p.lt = now;
@@ -238,8 +239,9 @@ export class Gestures {
       this.zoomAround(g.mx, g.my, g.z0, z1, g.pan0);
       // two-finger drag pans too
       const wpp = this.worldPerPx(z1);
-      this.panTarget.x -= (mx - g.mx) * wpp;
-      this.panTarget.y += (my - g.my) * wpp;
+      const [px, py] = this.laid(mx - g.mx, my - g.my);
+      this.panTarget.x -= px * wpp;
+      this.panTarget.y += py * wpp;
       this.clampPan();
       this.app.invalidate();
       return;
@@ -278,8 +280,7 @@ export class Gestures {
     }
     if (g.mode === 'catch' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 8) {
       // a swipe on with the leaf's own turn queues the next one; pulled any other way, the leaf is caught
-      const sx = e.clientX - p.x0;
-      const sy = e.clientY - p.y0;
+      const [sx, sy] = this.laid(e.clientX - p.x0, e.clientY - p.y0);
       const dir = sx < 0 ? +1 : -1;
       if (Math.abs(sx) > Math.abs(sy) * 0.8 && dir === g.fl.dir && this.flightCompletes(g.fl)) {
         this.brakeAll(false);
@@ -293,8 +294,7 @@ export class Gestures {
       this.updateDrag(e.clientX, e.clientY);
       return;
     }
-    const dx = e.clientX - p.x0;
-    const dy = e.clientY - p.y0;
+    const [dx, dy] = this.laid(e.clientX - p.x0, e.clientY - p.y0);
     const gone = Math.hypot(dx, dy);
     if (g.mode === 'pending' && g.hand && !g.zoomed && now - p.t0 > HAND.soon) g.mode = 'none';
     if (g.mode === 'pending' && gone > g.far) {
@@ -303,7 +303,7 @@ export class Gestures {
         clearTimeout(this.holdT);
         g.mode = 'turn';
         this.updateDrag(e.clientX, e.clientY);
-      } else if (g.zoomed) this.startPan(g, p.x0 + (dx / gone) * g.far, p.y0 + (dy / gone) * g.far);
+      } else if (g.zoomed) this.startPan(g, p.x0 + ((e.clientX - p.x0) / gone) * g.far, p.y0 + ((e.clientY - p.y0) / gone) * g.far);
       else if (Math.abs(dx) > Math.abs(dy) * 0.8 && !this.fan) {
         const dir = dx < 0 ? +1 : -1;
         if (this.across(dir)) this.startSlide(g);
@@ -318,8 +318,9 @@ export class Gestures {
     if (g.mode === 'slide') this.slide(g, dx);
     if (g.mode === 'pan') {
       const wpp = this.worldPerPx(this.zoomTarget);
-      this.panTarget.x = g.pan0.x - (e.clientX - g.x) * wpp;
-      this.panTarget.y = g.pan0.y + (e.clientY - g.y) * wpp;
+      const [px, py] = this.laid(e.clientX - g.x, e.clientY - g.y);
+      this.panTarget.x = g.pan0.x - px * wpp;
+      this.panTarget.y = g.pan0.y + py * wpp;
       this.clampPan();
       this.seen();
       this.app.invalidate();
@@ -461,7 +462,7 @@ export class Gestures {
   /** The outer fifth of a page and beyond, where a tap only ever turns (one page in view: of the screen). */
   inMargin(x, y) {
     if (this.zoomed) return this.turnAt(x, y) !== 0;
-    if (this.solo) return Math.abs(x / this.app.width - 0.5) > 0.4;
+    if (this.solo) return Math.abs(this.laidAt(x, y)[0] / this.vw - 0.5) > 0.4;
     const bp = this.bookPoint(x, y);
     return !bp || Math.abs(bp.x) > this.d.Wp * 0.8;
   }
@@ -511,8 +512,9 @@ export class Gestures {
     }
     if (this.zoomed) {
       const wpp = this.worldPerPx(this.zoomTarget) * (e.deltaMode === 1 ? 40 : 1);
-      this.panTarget.x += e.deltaX * wpp;
-      this.panTarget.y -= e.deltaY * wpp;
+      const [px, py] = this.laid(e.deltaX, e.deltaY);
+      this.panTarget.x += px * wpp;
+      this.panTarget.y -= py * wpp;
       this.clampPan();
       this.seen();
       this.app.invalidate();
@@ -551,13 +553,12 @@ export class Gestures {
   worldPerPx(zoom = this.zoom) {
     const app = this.app;
     const dist = app.cameraBase.z - this.root.position.z;
-    return (2 * Math.tan((app.camera.fov * DEG) / 2) * dist) / (app.height * zoom);
+    return (2 * Math.tan((app.camera.fov * DEG) / 2) * dist) / (this.vh * zoom);
   }
 
 
   zoomAround(sx, sy, z0, z1, pan0) {
-    const ax = sx - this.app.width / 2;
-    const ay = sy - this.app.height / 2;
+    const [ax, ay] = this.laid(sx - this.app.width / 2, sy - this.app.height / 2);
     const w0 = this.worldPerPx(z0);
     const w1 = this.worldPerPx(z1);
     this.zoomTarget = z1;

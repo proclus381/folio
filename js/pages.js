@@ -86,7 +86,7 @@ export class Pages {
     // how high a page stands on the screen, in its pixels; an image made just that size would be blurred once more as it
     // is laid on the tilted page, so it is made finer
     const fit = this.readFit();
-    const onScreen = ((this.d.Hp * fit.scale) / (2 * Math.tan((app.camera.fov * Math.PI) / 360) * fit.dist)) * app.height * app.renderer.getPixelRatio();
+    const onScreen = ((this.d.Hp * fit.scale) / (2 * Math.tan((app.camera.fov * Math.PI) / 360) * fit.dist)) * this.vh * app.renderer.getPixelRatio();
     // (a page alone fills the screen: finer than this it needn't be, and the images are large)
     this.texH = Math.round(clamp(this.alone ? Math.max(onScreen * FINER, onScreen * this.alone * 1.25) : onScreen * FINER, 1600, max));
     this.texMax = max;

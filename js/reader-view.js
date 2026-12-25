@@ -1,6 +1,10 @@
 // What you see of the open book. A screen that lies wide shows both pages. Held upright, it shows one, as large as it
 // goes: the book stays the open book it is, you only look at one of its pages, on to the other, and with the leaf as it
 // turns. Closer than that (zoomed in), a page you turn to is read from its top. Mixed into Reader (reader.js).
+//
+// The book can be turned round on the table by quarters, for what is printed sideways in it. The camera rolls, and all that
+// is said here of the screen (its width and height, what is up, where a page fits) is said as the book sees it: laid() and
+// laidAt() tell a way and a spot on the screen in those terms.
 import * as THREE from 'three';
 import { clamp, lerp } from './anim.js';
 import { FLAG } from './markers.js';
@@ -18,6 +22,10 @@ const _view = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1
 
 export class View {
   startView() {
+    this.quarter = 0; // turned round so many quarters, clockwise
+    this.roll = 0; // … as it is seen just now (radians)
+    this.rollV = { v: 0 };
+    this.shutting = false;
     this.side = 1; // the page you look at, when it is one: 0 the left, 1 the right
     this.both = false; // both pages asked for, on a screen that would show one
     this.riding = null; // the leaf the view goes over with
@@ -26,6 +34,61 @@ export class View {
     this.alone = 0; // the zoom at which one page fills the screen (0: this one shows both)
     this.cameFrom = null; // zoomed in, the page you came from and where you were on it
     this.refit = false;
+  }
+
+  // =============================================================== turned round
+  /** The screen as the book sees it. */
+  get vw() {
+    return this.quarter % 2 ? this.app.height : this.app.width;
+  }
+  get vh() {
+    return this.quarter % 2 ? this.app.width : this.app.height;
+  }
+
+  /** A way across the screen (px), as the book sees it … */
+  laid(x, y) {
+    return [[x, y], [y, -x], [-x, -y], [-y, x]][this.quarter];
+  }
+  /** … a spot on it … */
+  laidAt(x, y) {
+    const [dx, dy] = this.laid(x - this.app.width / 2, y - this.app.height / 2);
+    return [this.vw / 2 + dx, this.vh / 2 + dy];
+  }
+  /** … and a way of the book's, across the screen. */
+  unlaid(x, y) {
+    return [[x, y], [-y, x], [-x, -y], [y, -x]][this.quarter];
+  }
+
+  /** Turn the book round on the table by so many quarters, clockwise. */
+  turnRound(by) {
+    if (this.phase !== 'reading' || this.shutting || this.pointers.size) return;
+    this.quarter = (this.quarter + by + 4) % 4;
+    this.app.clearPeek();
+    this.dropPicked();
+    this.lightStale = true;
+    this.both = false;
+    this.resize();
+    this.home();
+    this.updateBar();
+  }
+
+  /** On its way round? (The roll goes the shorter way.) */
+  moveRoll(dt, smooth) {
+    const to = (this.quarter * Math.PI) / 2;
+    while (this.roll - to > Math.PI) this.roll -= 2 * Math.PI;
+    while (to - this.roll > Math.PI) this.roll += 2 * Math.PI;
+    if (this.roll === to) return false;
+    this.roll = smooth(this.roll, to, this.rollV, 0.13, dt);
+    if (Math.abs(this.roll - to) < 1e-4) {
+      this.roll = to;
+      this.rollV.v = 0;
+    }
+    return true;
+  }
+
+  /** How much closer the camera is for lying on its side: the book fits the screen's width where it fitted its height. */
+  get rollZoom() {
+    return lerp(1, this.app.width / this.app.height, Math.sin(this.roll) ** 2);
   }
 
   /** One page at a time? */
@@ -44,19 +107,21 @@ export class View {
     const x = (side ? 0.5 : -0.5) * d.Wp;
     const top = at(x, d.Hp / 2).y;
     const foot = at(x, -d.Hp / 2).y;
+    const left = at(x - d.Wp / 2, 0).x;
+    const right = at(x + d.Wp / 2, 0).x;
     const mid = at(x, 0);
-    const k = (app.height * z) / (2 * Math.tan((app.camera.fov * DEG) / 2) * (app.cameraBase.z - mid.z));
-    return { x: mid.x - app.cameraBase.x, y: (top + foot) / 2 - app.cameraBase.y, w: d.Wp * scale * k, h: (top - foot) * k, cm: scale * k };
+    const k = (this.vh * z) / (2 * Math.tan((app.camera.fov * DEG) / 2) * (app.cameraBase.z - mid.z));
+    return { x: (left + right) / 2 - app.cameraBase.x, y: (top + foot) / 2 - app.cameraBase.y, w: (right - left) * k, h: (top - foot) * k, cm: scale * k };
   }
 
   /** The screen, the book or its flags have changed: is there room for one page only, and how large is it? */
   measureView() {
-    const { app, d } = this;
-    const W = app.width - 2 * ROOM.side;
-    const H = app.height - ROOM.top - ROOM.bottom;
+    const { d } = this;
+    const W = this.vw - 2 * ROOM.side;
+    const H = this.vh - ROOM.top - ROOM.bottom;
     let z = 1;
     let up = 0;
-    if (app.height > 1.05 * app.width)
+    if (this.vh > 1.05 * this.vw)
       for (let i = 0; i < 6; i++) {
         const p = this.pageAt(1, z);
         up = this.flagsUp ? (FLAG.H - FLAG.STUCK + 0.15) * (d.Hc / 22.6) * p.cm : 0;
@@ -219,7 +284,7 @@ export class View {
   /** Zoomed in, a tap on the text is no turn. One beside it is: in a page's outer margin, on the block or the cover, on
    *  what lies round the book, or at the very side of the screen. +1 on, −1 back, 0 neither. */
   turnAt(x, y) {
-    const at = x / this.app.width;
+    const at = this.laidAt(x, y)[0] / this.vw;
     if (this.zoomed) {
       const bp = this.bookPoint(x, y);
       if (bp && Math.abs(bp.y) > this.d.Hp / 2) return bp.x < 0 ? -1 : 1;
@@ -260,7 +325,7 @@ export class View {
     const z = this.zoomTarget;
     const p = this.pageAt(side, z);
     const u = this.worldPerPx(z);
-    const { width: W, height: H } = this.app;
+    const { vw: W, vh: H } = this;
     let { x, y } = p;
     if (p.w > W) {
       // (from the text's own left edge, where that is known)
@@ -395,7 +460,7 @@ export class View {
     const hit = this.hitPage(x, y);
     if (this.alone && this.both) {
       this.both = false;
-      this.side = this.sideOf(this.s, (hit ? hit.front : x > app.width / 2) ? 1 : 0);
+      this.side = this.sideOf(this.s, (hit ? hit.front : this.laidAt(x, y)[0] > this.vw / 2) ? 1 : 0);
       this.home();
       this.updateBar();
       return;
@@ -406,10 +471,10 @@ export class View {
       return;
     }
     // Both pages: the one under the pointer as wide as the screen, with the line under the pointer staying where it is.
-    const side = (hit ? hit.front : x > app.width / 2) ? 1 : 0;
+    const side = (hit ? hit.front : this.laidAt(x, y)[0] > this.vw / 2) ? 1 : 0;
     const s = this.root.scale.x;
     const p = this.pageAt(side, 1);
-    this.zoomAround(x, y, this.zoomTarget, clamp((0.96 * app.width) / p.w, 1.4, 2.6), this.panTarget.clone());
+    this.zoomAround(x, y, this.zoomTarget, clamp((0.96 * this.vw) / p.w, 1.4, 2.6), this.panTarget.clone());
     this.panTarget.x = (side ? 1 : -1) * (d.Wp / 2 + 0.1) * s;
     this.clampPan();
     app.invalidate();
@@ -429,11 +494,11 @@ export class View {
     const n = this.pageHere();
     const z0 = this.zoomTarget;
     const pan0 = this.panTarget.clone();
-    const { width: W } = this.app;
+    const { vw: W } = this;
     let z1 = 0;
     const to = (c) => {
       // (as the page lies: near the spine it bends away, and the column looks narrower there)
-      const [a, b] = c && !this.nearing ? [this.pagePx(n, c.l, 0.5), this.pagePx(n, c.r, 0.5)] : [];
+      const [a, b] = c && !this.nearing ? [this.pagePx(n, c.l, 0.5), this.pagePx(n, c.r, 0.5)].map((q) => q && this.laidAt(...q)) : [];
       const w = a && b ? ((b[0] - a[0]) * z0) / this.zoom : 0;
       z1 = Math.min(4, z0 * (w ? clamp((0.95 * W) / w, 1.2, 1.7) : 1.35));
       this.zoomAround(x, y, z0, z1, pan0);
@@ -459,6 +524,7 @@ export class View {
 
   /** How the view moves to where it should be. True while it does. */
   moveView(dt, smooth) {
+    const rolls = this.moveRoll(dt, smooth);
     const z0 = this.zoom;
     this.steer();
     const hand = !this.riding && this.gesture ? this.gesture.mode : '';
@@ -468,7 +534,7 @@ export class View {
       this.pan.copy(this.panTarget);
       this.zoomV.v = this.panVX.v = this.panVY.v = 0;
       this.panSoft = SOFT.usual;
-      return moved;
+      return moved || rolls;
     }
     if (hand === 'pan') this.panSoft = SOFT.ride; // (still on its way in or out)
     this.zoom = smooth(this.zoom, this.zoomTarget, this.zoomV, 0.16, dt);
@@ -476,6 +542,6 @@ export class View {
     this.pan.y = smooth(this.pan.y, this.panTarget.y, this.panVY, this.panSoft, dt);
     const moves = Math.abs(this.zoom - z0) > 1e-5 || Math.abs(this.pan.x - this.panTarget.x) > 1e-4 || Math.abs(this.pan.y - this.panTarget.y) > 1e-4;
     if (!moves && !this.riding) this.panSoft = SOFT.usual;
-    return moves;
+    return moves || rolls;
   }
 }

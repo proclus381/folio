@@ -304,7 +304,7 @@ export class Words {
   /** The finger moves on: as far as the word under it. */
   dragPicked(g, x, y) {
     const P = this.picked;
-    const at = P && this.spotOn(P.page, x, y - (g.lift || 0));
+    const at = P && this.spotOn(P.page, x - (g.lift ? g.lift[0] : 0), y - (g.lift ? g.lift[1] : 0));
     const l = at && letterAt(P.t, at[0], at[1], Infinity, g.line);
     if (!l) return;
     g.line = l.line;
@@ -334,7 +334,7 @@ export class Words {
       // (the other end stays: its word, and the line's height that the finger is above or below the text it moves)
       const mid = this.pagePx(P.page, u, k ? (last.y0 + last.y1) / 2 : (wash[0].y0 + wash[0].y1) / 2);
       const stay = k ? wordAt(P.t, P.a) || [P.a, P.a + 1] : wordAt(P.t, P.b - 1) || [P.b - 1, P.b];
-      best = { mode: 'pick', word: stay, lift: down ? y - q[1] : y - mid[1] };
+      best = { mode: 'pick', word: stay, lift: this.unlaid(0, this.laid(x - q[0], y - (down ? q[1] : mid[1]))[1]) };
     });
     return best;
   }

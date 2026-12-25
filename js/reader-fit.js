@@ -4,7 +4,7 @@ import { FLAG } from './markers.js';
 import { SHELF_Z } from './shelf.js';
 import * as THREE from 'three';
 import { lerp, smoothstep } from './anim.js';
-import { DEG, READ_PITCH, _P, _T, _e, _q, _v } from './reader-common.js';
+import { DEG, READ_PITCH, _P, _T, _q, _v } from './reader-common.js';
 
 // The reading view. The open book is fitted to the whole screen, measured as it
 // projects (its boards, stacks and spine, and room for its bookmark flags above the head), with a small margin; the
@@ -13,6 +13,12 @@ import { DEG, READ_PITCH, _P, _T, _e, _q, _v } from './reader-common.js';
 const FULL = { side: 12, top: 26, bottom: 14 };
 
 export class ReaderFit {
+  /** Tilted away from you by `pitch`: about the screen's own level, however the book is turned on the table. */
+  tilt(out, pitch) {
+    const [x, y] = this.laid(1, 0);
+    return out.setFromAxisAngle(_v.set(x, -y, 0), pitch);
+  }
+
   /** The shelf behind the open book: hidden while reading in the full view, back for closing. */
   showShelf(on) {
     if (this.app.shelf.group.visible !== on) {
@@ -32,10 +38,10 @@ export class ReaderFit {
   fullFit() {
     const app = this.app;
     const d = this.d;
-    const W = app.width;
-    const H = app.height;
+    const W = this.vw;
+    const H = this.vh;
     const base = app.cameraBase;
-    const key = `${W}x${H}|${base.x.toFixed(2)},${base.y.toFixed(2)},${base.z.toFixed(2)}|${this.flagsUp}`;
+    const key = `${W}x${H}/${this.quarter}|${base.x.toFixed(2)},${base.y.toFixed(2)},${base.z.toFixed(2)}|${this.flagsUp}`;
     if (this.fitCache && this.fitCache.key === key && this.fitCache.d === d) return this.fitCache.fit;
     const tanH = Math.tan((app.camera.fov * DEG) / 2);
     const top = FULL.top;
@@ -99,14 +105,14 @@ export class ReaderFit {
     const d = this.d;
     const cam = this._fitCam || (this._fitCam = new THREE.PerspectiveCamera());
     cam.fov = app.camera.fov;
-    cam.aspect = app.width / app.height;
+    cam.aspect = this.vw / this.vh;
     cam.near = 1;
     cam.far = 1200;
     cam.position.copy(app.cameraBase);
     cam.quaternion.identity(); // (the reading camera looks straight in)
     cam.updateMatrixWorld();
     cam.updateProjectionMatrix();
-    const q = _q.setFromEuler(_e.set(READ_PITCH, 0, 0, 'YXZ'));
+    const q = this.tilt(_q, READ_PITCH);
     const s = fit.scale;
     const anchor = _v.set(0, 0, d.tp * 0.25).sub(d.center).multiplyScalar(s).applyQuaternion(q);
     const pos = _P.copy(fit.pos).sub(anchor);
@@ -120,8 +126,8 @@ export class ReaderFit {
     for (let i = 0; i < 8; i++) {
       _T.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y + head : box.min.y, i & 4 ? box.max.z : box.min.z);
       _T.multiplyScalar(s).applyQuaternion(q).add(pos).project(cam);
-      const x = ((_T.x + 1) / 2) * app.width;
-      const y = ((1 - _T.y) / 2) * app.height;
+      const x = ((_T.x + 1) / 2) * this.vw;
+      const y = ((1 - _T.y) / 2) * this.vh;
       if (x < left) left = x;
       if (x > right) right = x;
       if (y < top) top = y;
@@ -146,7 +152,7 @@ export class ReaderFit {
     const d = this.d;
     // flatten the tilt when zoomed in so text is not foreshortened
     const pitch = lerp(READ_PITCH, -5 * DEG, smoothstep(1.02, 1.7, z));
-    out.quat.setFromEuler(_e.set(pitch, 0, 0, 'YXZ'));
+    this.tilt(out.quat, pitch);
     out.scale = fit.scale;
     // anchor: the gutter, a little above the boards
     _v.set(0, 0, d.tp * 0.25).sub(d.center).multiplyScalar(fit.scale).applyQuaternion(out.quat);
@@ -169,7 +175,7 @@ export class ReaderFit {
     F.s = fit.scale;
     F.center.set(0, 0, d.tp * 0.5);
     const b = this.projectBook(fit);
-    const cm = (fit.scale * this.app.height) / (2 * Math.tan((this.app.camera.fov * DEG) / 2) * fit.dist); // px
+    const cm = (fit.scale * this.vh) / (2 * Math.tan((this.app.camera.fov * DEG) / 2) * fit.dist); // px
     const w = this.halfWidth;
     const h = d.Hc / 2;
     F.rise = (l) => (l.cone ? 34 : l.rise + 1.5);

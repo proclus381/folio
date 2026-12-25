@@ -1791,6 +1791,9 @@ body[data-mode='reading'] #empty {
     min-width: 48px;
     padding: 0 2px;
   }
+  #tray:has(#rb-back:not([hidden])) #rb-turn {
+    display: none;
+  }
   #rb-back {
     padding: 0 10px 0 6px;
   }
@@ -1808,6 +1811,12 @@ body[data-mode='reading'] #empty {
   }
   .cols {
     flex-direction: column;
+  }
+}
+/* (the narrowest phones: the tools stand a little closer) */
+@media (max-width: 380px) {
+  .tray-tools button {
+    width: 36px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

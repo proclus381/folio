@@ -1626,11 +1626,13 @@ class App {
 
     // camera: zoom/pan while reading
     const cam = this.camera;
-    const z = this.reader.isOpen ? this.reader.zoom : 1;
+    const z = this.reader.isOpen ? this.reader.zoom * this.reader.rollZoom : 1;
+    const roll = this.reader.isOpen ? this.reader.roll : 0; // (the book turned round on the table)
     const px = this.reader.isOpen ? this.reader.pan.x : 0;
     const py = this.reader.isOpen ? this.reader.pan.y : 0;
-    if (cam.zoom !== z || cam.position.x !== this.cameraBase.x + px || cam.position.y !== this.cameraBase.y + py) {
+    if (cam.zoom !== z || cam.rotation.z !== roll || cam.position.x !== this.cameraBase.x + px || cam.position.y !== this.cameraBase.y + py) {
       cam.zoom = z;
+      cam.rotation.z = roll;
       cam.position.set(this.cameraBase.x + px, this.cameraBase.y + py, this.cameraBase.z);
       cam.updateProjectionMatrix();
       this.stage.stale = true;

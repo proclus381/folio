@@ -574,7 +574,7 @@ export class Turning {
     const flick = -vx * fl.dir; // the way it's turning
     const over = fl.dir > 0 ? fl.t : 1 - fl.t; // (with one page in view, a finger has less than half the way to go)
     // (close up there may not be room to draw it that far: a third of the screen will do)
-    const wide = this.zoomed && fl.pulled > (0.33 * this.app.width * this.worldPerPx()) / this.root.scale.x;
+    const wide = this.zoomed && fl.pulled > (0.33 * this.vw * this.worldPerPx()) / this.root.scale.x;
     const complete = !cancel && (wide || over > (this.solo ? 0.3 : 0.42) || flick > 450) && flick > -450;
     fl.mode = 'settle';
     fl.goal = complete === fl.dir > 0 ? 1 : 0;
