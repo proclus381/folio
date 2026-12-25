@@ -9,6 +9,11 @@
 //   2  the leaves begin with page 2: a cover was put before a typeset book, whose odd pages are the PDF's even ones
 // What was found out about a book is kept (meta.cut), so a cover can go in and out again.
 //
+// A book read from right to left (meta.rtl) has its first page on the last leaf: its pages are counted from the other end.
+// One typeset here is a PDF made that way round. Any other PDF stays as it is, and is only looked at from its end
+// (pdfdoc.js: fromTheEnd): meta.rev says how many pages it has, meta.pages is that made even, so that its first page lies
+// on the left.
+//
 // Places in a book (meta.spread, bookmarks, flagNames) say how many leaves lie on the left; when the pages move to other
 // leaves, those are counted anew (relay).
 
@@ -34,9 +39,12 @@ export function pagesAt(from, pages, s) {
 /** The page a place is called by: the left-hand one; at the very front the first there is. */
 export const pageOf = (from, pages, s) => Math.min(pages, Math.max(firstInside(from), 2 * s + from - 1));
 
+/** How many pages there are to read. */
+export const lengthOf = (meta) => meta.rev || meta.pages;
+
 /** How far a book has been read: the last page seen (0: not begun). One read from right to left begins at the other end. */
 export function readTo(meta) {
-  if (meta.rtl) return meta.spread == null || meta.spread >= leavesOf(meta.pages, fromOf(meta)) ? 0 : meta.pages - pageOf(fromOf(meta), meta.pages, meta.spread) + 1;
+  if (meta.rtl) return meta.spread == null || meta.spread >= leavesOf(meta.pages, fromOf(meta)) ? 0 : Math.min(lengthOf(meta), meta.pages - pageOf(fromOf(meta), meta.pages, meta.spread) + 1);
   return meta.spread ? pageOf(fromOf(meta), meta.pages || 1, meta.spread) : 0;
 }
 
@@ -45,7 +53,7 @@ export const startOf = (meta) => (meta.rtl ? leavesOf(meta.pages, fromOf(meta)) 
 
 /** What `from` should be, by the cover it has. */
 export function fromFor(meta) {
-  if (!meta.look || meta.look.coverMode !== 'image' || !(meta.pages > 1)) return 1;
+  if (meta.rev || !meta.look || meta.look.coverMode !== 'image' || !(meta.pages > 1)) return 1;
   return Math.min(meta.pages, meta.cut || 3); // (as pages have always faced each other, until more is known)
 }
 
@@ -71,4 +79,36 @@ export function relay(meta, to) {
   if (to === 1) delete meta.from;
   else meta.from = to;
   return true;
+}
+
+/** Read a PDF from right to left, or from left to right again: its places go with the pages. → what page n is now. */
+export function turnOver(meta) {
+  const N = lengthOf(meta);
+  const all = N + (N % 2);
+  const now = (n) => all + 1 - n;
+  const was = { ...meta };
+  if (meta.rev) {
+    delete meta.rev;
+    delete meta.rtl;
+    meta.pages = N;
+  } else {
+    meta.rev = N;
+    meta.rtl = true;
+    meta.pages = all;
+  }
+  const from = fromFor(meta);
+  if (from === 1) delete meta.from;
+  else meta.from = from;
+  // (the page that is read first there)
+  const go = (s) => {
+    const { left, right } = pagesAt(fromOf(was), was.pages, s);
+    const n = now((was.rtl ? right || left : left || right) || 1);
+    return spreadOf(from, Math.min(meta.pages, Math.max(firstInside(from), n)));
+  };
+  meta.spread = was.spread == null || was.spread === startOf(was) ? startOf(meta) : go(was.spread);
+  if (was.bookmarks) meta.bookmarks = [...new Set(was.bookmarks.map(go))].sort((a, b) => a - b);
+  if (was.flagNames) meta.flagNames = Object.fromEntries(Object.entries(was.flagNames).map(([s, name]) => [go(+s), name]));
+  if (was.outline) meta.outline = was.outline.map((o) => (o.page ? { ...o, page: now(o.page) } : o));
+  for (const k of ['side', 'near', 'inner']) delete meta[k]; // (the other side of every page is at the spine now)
+  return now;
 }

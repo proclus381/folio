@@ -584,6 +584,11 @@ export class Numbers {
     this.meta = meta;
     this.N = meta.pages;
   }
+  /** A page as it is counted where it is read: from the first. (Only a PDF seen from its end is turned: leaves.js.) */
+  at(n) {
+    return this.meta.rev ? this.N + 1 - n : n;
+  }
+  /** (n: counted from the first) */
   off(n) {
     const { own, nums } = this.meta;
     let o;
@@ -594,14 +599,21 @@ export class Numbers {
     return o;
   }
   /** What page n is called. One without a number of its own: the PDF's, in brackets. */
-  name(n) {
-    const { own, nums } = this.meta;
+  name(page) {
+    const { own, nums, rev } = this.meta;
+    const n = this.at(page);
+    if (rev && n > rev) return '–'; // (the blank one behind the last)
     if (nums && nums.labels && !(own && own.some(([from]) => from <= n))) return nums.labels[n - 1] || `(${n})`;
     const o = this.off(n);
     return o == null || n - o < 1 ? `(${n})` : String(n - o);
   }
   get plain() {
-    return this.name(1) === '1' && this.name(this.N) === String(this.N);
+    return this.name(this.at(1)) === '1' && this.name(this.at(this.N)) === String(this.N);
+  }
+  /** What the last page to read is called. */
+  get last() {
+    const { rev, rtl } = this.meta;
+    return this.name(rev ? this.at(rev) : rtl ? 1 : this.N);
   }
   /** The page called that, nearest to `at` if there are several; null when there is none. */
   page(name, at = 1) {
@@ -611,7 +623,7 @@ export class Numbers {
     if (best != null) return best;
     const bare = s.match(/^\(?(\d+)\)?$/);
     if (!bare) return null;
-    if (s.startsWith('(')) return Math.min(this.N, Math.max(1, +bare[1]));
+    if (s.startsWith('(')) return this.at(Math.min(this.N, Math.max(1, +bare[1])));
     // (a number past the last, or one that isn't printed: the nearest there is)
     let far = Infinity;
     for (let n = 1; n <= this.N; n++) {
@@ -621,10 +633,11 @@ export class Numbers {
         best = n;
       }
     }
-    return best ?? Math.min(this.N, Math.max(1, +bare[1]));
+    return best ?? this.at(Math.min(this.N, Math.max(1, +bare[1])));
   }
   /** Page n is printed `v`: from there on they count from that. null: as it was. */
-  set(n, v) {
+  set(page, v) {
+    const n = this.at(page);
     const own = (this.meta.own || []).filter(([from]) => from !== n);
     if (v != null) own.push([n, n - v]);
     own.sort((a, b) => a[0] - b[0]);
@@ -635,6 +648,7 @@ export class Numbers {
 
 /** The PDF's own names for its pages, when they say more than 1, 2, 3 … */
 export async function pdfNames(doc) {
+  if (doc.own) doc = doc.own; // (from the first)
   try {
     const l = await doc.getPageLabels();
     if (!l || l.length !== doc.numPages) return null;

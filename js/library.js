@@ -1,11 +1,11 @@
 // Import PDFs into the library (texts and EPUBs too, made into books first: textbook.js) and export them back out with
 // annotations flattened in.
 
-import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
+import { openPdf, readMeta, readOutline, readsFromRight, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
 import { chooseLook } from './textures.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
-import { fromFor, startOf } from './leaves.js';
+import { fromFor, startOf, turnOver } from './leaves.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
 import { coverOf, isText, newChoice, printOf, saidOf, typeset } from './textbook.js';
@@ -98,6 +98,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       if (analysis.text) meta.cut = 1; // (should you want it on the outside, it is still there to read)
       else if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
+      if (await readsFromRight(doc, m.title)) turnOver(meta);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       known.add(fp);
       added.push(meta);
@@ -269,7 +270,8 @@ export async function exportAnnotated(meta) {
   const boxAspect = d.Wp / d.Hp;
   const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   let count = 0;
-  for (const [pageNum, strokes] of marks) {
+  for (const [n, strokes] of marks) {
+    const pageNum = meta.rev ? meta.pages + 1 - n : n; // (its pages are counted from the end here, not in the file)
     if (pageNum < 1 || pageNum > pdf.getPageCount()) continue;
     const page = pdf.getPage(pageNum - 1);
     // page box (u across, v down) → PDF user space is a similarity: fix it from three points
@@ -305,7 +307,8 @@ export async function exportAnnotated(meta) {
       count++;
     }
   }
-  if (meta.rtl) {
+  if (meta.rev) pdf.catalog.getOrCreateViewerPreferences().setReadingDirection(ReadingDirection.R2L);
+  else if (meta.rtl) {
     // (here its last page lies first, as in the hand; elsewhere it's read from page 1)
     const all = pdf.getPages();
     for (let i = all.length - 1; i >= 0; i--) pdf.removePage(i);

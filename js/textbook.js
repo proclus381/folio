@@ -226,7 +226,7 @@ export async function carry(from, to) {
 }
 
 /** Are two of them set alike, so that a page of one is that page of the other? */
-export const setAlike = (a, b) => a.pages === b.pages && a.text.style === b.text.style && JSON.stringify(Object.entries(a.text.choice || {}).sort()) === JSON.stringify(Object.entries(b.text.choice || {}).sort());
+export const setAlike = (a, b) => a.pages === b.pages && !a.rtl === !b.rtl && a.text.style === b.text.style && JSON.stringify(Object.entries(a.text.choice || {}).sort()) === JSON.stringify(Object.entries(b.text.choice || {}).sort());
 
 /**
  * Set a book anew. ready(): it is about to be changed (the book is to lie still from here on); it gives its meta, and its

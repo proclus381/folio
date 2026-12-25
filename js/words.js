@@ -119,7 +119,7 @@ export class Words {
     const { visit, meta, text } = this;
     const labels = await pdfNames(this.doc);
     if (this.visit !== visit) return;
-    const runs = labels ? null : printedNumbers(text.pages);
+    const runs = labels ? null : printedNumbers(meta.rev ? [...text.pages].reverse() : text.pages);
     meta.nums = { v: NUMS, ...(labels ? { labels } : runs && runs.length ? { runs } : {}) };
     store.putBook(meta).catch(() => {});
     this.syncFlags();

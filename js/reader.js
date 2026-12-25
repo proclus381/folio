@@ -212,7 +212,7 @@ export class Reader {
         if (!blob) throw new Error('The PDF file for this book is missing.');
         return blob.arrayBuffer();
       })
-      .then((buf) => openPdf(buf))
+      .then((buf) => openPdf(buf, this.meta.rev))
       .then((doc) => {
         if (!this.active || this.visit !== visit) {
           doc.destroy();
@@ -313,6 +313,7 @@ export class Reader {
     this.s = this.sTarget;
     this.tl = 99;
     this.update(0, app.clock);
+    this.updateBar();
     // (it never swung open: the light it lies in, all at once)
     this.placeLightFrame();
     this.rigNow();

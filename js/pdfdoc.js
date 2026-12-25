@@ -4,6 +4,7 @@
 import * as pdfjsLib from '../vendor/pdfjs/pdf.min.mjs';
 import { onRight } from './leaves.js';
 import { printing, Sheets } from './press.js';
+import { RTL } from './type/rtl.js';
 
 const base = new URL('../vendor/pdfjs/', import.meta.url).href;
 pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
@@ -18,11 +19,58 @@ const DOC_OPTS = {
   CanvasFactory: Sheets,
 };
 
-export async function openPdf(bytes) {
+/** rev: it is read from right to left (leaves.js), its pages are wanted from the end. */
+export async function openPdf(bytes, rev = 0) {
   // pdf.js transfers (detaches) the buffer it is given, so hand it a copy.
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
   const task = pdfjsLib.getDocument({ data, ...DOC_OPTS });
-  return task.promise;
+  const doc = await task.promise;
+  return rev ? fromTheEnd(doc) : doc;
+}
+
+/** A PDF looked at from its end: its last page is page 1; an odd number of them gets a blank one more, before that. */
+export function fromTheEnd(doc) {
+  const N = doc.numPages;
+  const all = N + (N % 2);
+  const at = (n) => all + 1 - n;
+  return {
+    own: doc, // as it is
+    at,
+    numPages: all,
+    canvasFactory: doc.canvasFactory,
+    async getPage(n) {
+      if (at(n) <= N) return doc.getPage(at(n));
+      const last = await doc.getPage(N);
+      return { getViewport: (o) => last.getViewport(o), render: () => ({ promise: Promise.resolve() }), getTextContent: async () => ({ items: [], styles: {} }), cleanup() {} };
+    },
+    destroy: () => doc.destroy(),
+  };
+}
+
+/** Is a PDF read from right to left? It may say so itself; else its letters do, or, where it has none (a scan), its title. */
+export async function readsFromRight(doc, title = '') {
+  const letters = (s) => (s.match(/\p{L}/gu) || []).length;
+  const right = (s) => letters((s.match(new RegExp(RTL, 'g')) || []).join(''));
+  try {
+    const prefs = await doc.getViewerPreferences();
+    if (prefs && prefs.Direction === 'R2L') return true;
+    const N = doc.numPages;
+    let all = 0;
+    let these = 0;
+    for (const n of new Set([0.1, 0.3, 0.5, 0.7, 0.9].map((k) => Math.max(1, Math.round(k * N))))) {
+      const page = await doc.getPage(n);
+      const { items, styles } = await page.getTextContent();
+      for (const it of items) {
+        const k = letters(it.str);
+        all += k;
+        // (columns of Chinese and Japanese follow each other from the right as well)
+        these += styles[it.fontName] && styles[it.fontName].vertical ? k : right(it.str);
+      }
+      page.cleanup();
+    }
+    if (all > 60) return these > 0.5 * all;
+  } catch {}
+  return right(title) > 0.5 * letters(title);
 }
 
 export async function readMeta(doc, fileName) {
@@ -90,7 +138,8 @@ export function prettyFileName(name = 'Untitled') {
 
 export async function readOutline(doc) {
   try {
-    const outline = await doc.getOutline();
+    const own = doc.own || doc;
+    const outline = await own.getOutline();
     if (!outline) return [];
     const out = [];
     const walk = async (items, depth) => {
@@ -99,9 +148,10 @@ export async function readOutline(doc) {
         let page = null;
         try {
           let dest = it.dest;
-          if (typeof dest === 'string') dest = await doc.getDestination(dest);
+          if (typeof dest === 'string') dest = await own.getDestination(dest);
           if (Array.isArray(dest) && dest[0]) {
-            page = typeof dest[0] === 'number' ? dest[0] + 1 : (await doc.getPageIndex(dest[0])) + 1;
+            page = typeof dest[0] === 'number' ? dest[0] + 1 : (await own.getPageIndex(dest[0])) + 1;
+            if (doc.at) page = doc.at(page);
           }
         } catch {}
         out.push({ title: (it.title || '').trim(), page, depth });

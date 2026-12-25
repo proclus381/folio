@@ -27,6 +27,22 @@ const SHORT = /^(?:[(\[„“‘"»«]*)(?:\p{L}|[IVXLCDM]+|Mr|Mrs|Dr|St|Prof|Re
 const plainOf = (runs) => runs.map((r) => (r.n ? '' : r.t)).join('').replace(/\s+/g, ' ').trim();
 export { plainOf };
 
+/** Is a text written from right to left (most of its letters, as far as one need look)? */
+function mostly(story) {
+  let all = 0;
+  let these = 0;
+  for (const b of story.blocks) {
+    if (!b.runs) continue;
+    for (const c of plainOf(b.runs)) {
+      if (!/\p{L}/u.test(c)) continue;
+      all++;
+      if (RTL.test(c)) these++;
+    }
+    if (all > 20000) break;
+  }
+  return these > 0.5 * all;
+}
+
 /** Numbers as a book counts its front matter. */
 export function roman(n, big = false) {
   let s = '';
@@ -51,6 +67,7 @@ export class Book {
     this.type = type;
     this.hyphens = hyphens;
     this.tongue = (story.lang || 'en').split('-')[0];
+    this.rtl = mostly(story); // (read from right to left: its first page lies on the left)
     const S = (this.S = look.size);
     this.L = S * look.lead;
     this.W = look.page[0] * MM;
@@ -1215,9 +1232,14 @@ export class Book {
     return this.tracked([{ t: text, s: style }], size, 1e6, track)[0];
   }
 
-  /** Where the type begins on page n of the pdf (0: a right-hand page). */
+  /** Does page n of the pdf (0: its first) lie on the right? */
+  onRight(n) {
+    return (n % 2 === 0) !== this.rtl;
+  }
+
+  /** Where the type begins on page n of the pdf. */
   leftOf(n) {
-    return n % 2 ? this.outer : this.inner;
+    return this.onRight(n) ? this.inner : this.outer;
   }
 
   printRows(pdf, p, x, top) {
@@ -1364,9 +1386,9 @@ export class Book {
     const x = this.leftOf(n);
     const size = this.S * h.size;
     const y = this.headY;
-    const odd = n % 2 === 0; // (a right-hand page)
+    const odd = this.onRight(n); // (a right-hand page)
     const style = (h.sc ? SC : 0) | (h.i ? I : 0) | (h.up ? UP | LNUM : 0) | (h.d ? DISP : 0);
-    const raw = odd ? right : left;
+    const raw = n % 2 ? left : right;
     if (raw) {
       const q = this.runningTitle(raw, h.foot ? M : M - 5.5 * this.S, style, size, h.track || 0);
       const t = this.one(q.t, style, q.size, q.track);
@@ -1385,7 +1407,7 @@ export class Book {
     const h = this.look.headStyle;
     if (this.look.head === 'none') return;
     const f = this.one(folio, (this.look.folioLining ? LNUM : 0) | (h.d ? DISP : 0), this.S * (h.d ? 0.84 : 0.92));
-    if (h.side) return this.putWords(pdf, f, this.leftOf(n) + (n % 2 ? 0 : this.F), this.top + this.N * this.L + 1.5 * this.L, n % 2 ? 'l' : 'r');
+    if (h.side) return this.putWords(pdf, f, this.leftOf(n) + (this.onRight(n) ? this.F : 0), this.top + this.N * this.L + 1.5 * this.L, this.onRight(n) ? 'r' : 'l');
     this.putWords(pdf, f, this.leftOf(n) + this.F / 2, this.top + this.N * this.L + 1.5 * this.L, 'c');
   }
 
@@ -1527,7 +1549,14 @@ export class Book {
     };
     spots.forEach((q, n) => (spots[n] = q.filter((w) => !blocks[w[0]] || !blocks[w[0]].extra || (blocks[w[0]].noteOf && this.noteNumber(...blocks[w[0]].noteOf))).map((w) => (blocks[w[0]] && blocks[w[0]].noteOf ? noted(w) : [src(w[0]), ...w.slice(1)]))));
     for (const c of contents) c.i = src(c.i);
-    return { pdf, places, spots, contents, front, pages: pdf.pages.length };
+    const N = pdf.pages.length;
+    if (this.rtl) {
+      // the last page of the text is the PDF's first, as in columns.js
+      for (const all of [pdf.pages, places, spots]) all.reverse();
+      for (const o of pdf.outline) o.page = N - 1 - o.page;
+      pdf.labels = pdf.pages.map((_, k) => (N - k > front ? { from: k, style: 'D', start: N - k - front } : { from: k, style: 'r', start: N - k }));
+    }
+    return { pdf, places, spots, contents, front, pages: N, rtl: this.rtl };
   }
 
   /** A chapter's heading, at the head of its first page: { lines (of the grid), parts }. */

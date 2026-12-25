@@ -110,7 +110,10 @@ export function getMade(id) {
   return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id)));
 }
 
-/** The same book, set anew: its PDF, its places and all its marks (Map(page → strokes), or null: as they are) at once. */
+/**
+ * The same book, set anew: its PDF (null: the one it has), its places and all its marks (Map(page → strokes), or null: as
+ * they are) at once.
+ */
 export async function resetBook(book, fileBlob, made, marks = null, coverBlob = null) {
   drop(book.id);
   dropText(book.id);
@@ -119,7 +122,7 @@ export async function resetBook(book, fileBlob, made, marks = null, coverBlob = 
     : [];
   return tx(['books', 'files', 'covers', 'marks'], 'readwrite', (t) => {
     t.objectStore('books').put(book);
-    t.objectStore('files').put({ id: book.id, blob: fileBlob, ...made });
+    if (fileBlob) t.objectStore('files').put({ id: book.id, blob: fileBlob, ...made });
     if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
     const m = t.objectStore('marks');
     for (const k of keys) m.delete(k);

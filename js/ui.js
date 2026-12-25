@@ -290,7 +290,7 @@ export class UI {
     if (document.activeElement === num) num.placeholder = name(at); // (a number is being typed)
     else num.value = name(at);
     fill($('goto-range'));
-    $('goto-of').textContent = `/ ${name(this.app.reader.meta.rtl ? s.first : s.pages)}`;
+    $('goto-of').textContent = `/ ${this.app.reader.nums ? this.app.reader.nums.last : s.pages}`;
     if (document.activeElement !== $('goto-own')) $('goto-own').value = /^\(/.test(name(at)) ? '' : name(at);
     const flags = (this.app.reader.meta && this.app.reader.meta.bookmarks) || [];
     const { from } = this.app.reader.d;

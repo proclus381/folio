@@ -16,8 +16,8 @@ import { Loupe } from './loupe.js';
 import * as store from './store.js';
 import { makeBackup, openBackup, restoreBackup } from './backup.js';
 import { importFiles, exportAnnotated, folderShelves, filesFromDrop } from './library.js';
-import { fromFor, fromOf, relay } from './leaves.js';
-import { openPdf, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
+import { fromFor, fromOf, relay, turnOver } from './leaves.js';
+import { fromTheEnd, openPdf, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
 import { COVER_V, coverCut, judgeCover } from './cover.js';
 import { GROUPS, ORDERS, layout as arrangeLayout, sortBooks, loadShelves, saveShelves, reconcileShelves, newShelfId, seedManualOrder, orderBetween } from './arrange.js';
 import { chooseLook, hexToRgb, luminance } from './textures.js';
@@ -324,10 +324,11 @@ class App {
           doc = await openPdf(await blob.arrayBuffer());
           if (unsure(m)) await this.judge(m, doc);
           if (m.pageTone && m.inner != null) continue;
-          const { tone, inner } = await samplePages(doc, fromOf(m));
+          const { rev } = m;
+          const { tone, inner } = await samplePages(rev ? fromTheEnd(doc) : doc, fromOf(m));
           // the library may have been reloaded meanwhile: write to the book as it is now
           const cur = this.metas.find((x) => x.id === m.id);
-          if (!cur) continue;
+          if (!cur || cur.rev !== rev) continue;
           cur.inner ??= inner;
           const toned = !tone || cur.pageTone;
           if (!toned) {
@@ -553,13 +554,30 @@ class App {
    * A book made from a text is set in another way (textbook.js); lying open, it stays open at your place. step(0 … 1).
    */
   resetText(id, choice, step = null) {
-    const go = () => this.resetNow(id, choice, step);
+    return this.reset(id, (meta, ready) => resetBook(meta, choice, { step, ready }));
+  }
+
+  /** A PDF is read from right to left, or not any more (leaves.js): its marks go with their pages. */
+  async turnBook(id) {
+    await this.reset(id, async (_, ready) => {
+      const { meta, marks } = ready();
+      const was = marks || (await store.getMarks(id));
+      const now = turnOver(meta);
+      await store.resetBook(meta, null, null, new Map([...was].map(([n, strokes]) => [now(n), strokes])));
+    });
+    if (this.toneTried) this.toneTried.delete(id);
+    this.backfillPaperTone(); // (its inner margins are on the other side now)
+  }
+
+  /** A book's pages become others: how(its meta, ready) does it. */
+  reset(id, how) {
+    const go = () => this.resetNow(id, how);
     const run = (this.resetting || Promise.resolve()).then(go, go); // (one after another)
     this.resetting = run;
     return run;
   }
 
-  async resetNow(id, choice, step) {
+  async resetNow(id, how) {
     const r = this.reader;
     const find = () => this.metas.find((m) => m.id === id);
     const mine = () => r.isOpen && r.meta.id === id;
@@ -569,16 +587,13 @@ class App {
     let held = false;
     await still();
     try {
-      await resetBook(find(), choice, {
-        step,
-        ready: () => {
-          if (mine() && r.phase === 'reading') {
-            held = true;
-            r.hold();
-            return { meta: r.meta, marks: r.ink.marks };
-          }
-          return { meta: find(), marks: null };
-        },
+      await how(find(), () => {
+        if (mine() && r.phase === 'reading') {
+          held = true;
+          r.hold();
+          return { meta: r.meta, marks: r.ink.marks };
+        }
+        return { meta: find(), marks: null };
       });
     } finally {
       if (held) await r.reopen();
