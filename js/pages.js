@@ -1,7 +1,7 @@
 // The pages' images: rendered by pdf.js finer than the screen shows them (finer still when zoomed in), put on the leaves,
 // a few spreads kept either side of your place. A scan whose pages take long to unpack gets a second worker, the pages
 // ahead are got ready while you read, and what is done is kept (pagestore.js). Mixed into Reader (reader.js).
-import { canvasTexture } from './textures.js';
+import { canvasTexture, checkSizes } from './textures.js';
 import { clamp } from './anim.js';
 import { canvasToBlob, innerMargin, innerOf, marginTone, openPdf, renderPageToCanvas, renderQueue, TONE_V, toneOf } from './pdfdoc.js';
 import { firstInside, onRight } from './leaves.js';
@@ -151,6 +151,7 @@ export class Pages {
     }
     const tex = canvasTexture(canvas, { aniso: this.app.maxAniso });
     tex.onUpdate = () => {
+      checkSizes(this.app.renderer, tex, canvas);
       // the pixels live on the GPU now — free the canvas memory (matters on iPad)
       canvas.width = 1;
       canvas.height = 1;

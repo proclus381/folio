@@ -140,6 +140,60 @@ export function canvasTexture(canvas, { srgb = true, repeat = null, aniso = 8 } 
   return t;
 }
 
+/**
+ * A canvas has just gone to the graphics chip: are its smaller sizes there? Some drivers leave them black, and the
+ * picture is only seen from close by. Then they are drawn here and sent one by one. Called from the texture's onUpdate,
+ * while the canvas still has its pixels. What came out right once isn't looked at again.
+ */
+const sound = new Set(); // the sizes that did
+export function checkSizes(renderer, tex, canvas) {
+  const { width: W, height: H } = canvas;
+  const key = `${W}x${H}`;
+  const glTex = renderer.properties.get(tex).__webglTexture;
+  if (sound.has(key) || !glTex) return;
+  const gl = renderer.getContext();
+  const last = Math.floor(Math.log2(Math.max(W, H)));
+  // the smallest is one pixel, the whole picture's average
+  const px = new Uint8Array([255, 255, 255, 255]);
+  const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glTex, last);
+  if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+  gl.deleteFramebuffer(fb);
+  if (Math.max(px[0], px[1], px[2]) > 3) {
+    sound.add(key);
+    return;
+  }
+  // black: as it should be, if the picture is
+  let from = canvas;
+  const half = (w, h) => {
+    const c = makeCanvas(w, h);
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(from, 0, 0, c.width, c.height);
+    return x;
+  };
+  const few = half(16, 16).getImageData(0, 0, 16, 16).data;
+  let sum = 0;
+  for (let i = 0; i < few.length; i += 4) sum += Math.max(few[i], few[i + 1], few[i + 2]);
+  if (sum < 12 * 256) return;
+  renderer.state.bindTexture(gl.TEXTURE_2D, glTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, tex.flipY);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, tex.premultiplyAlpha);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  // (the largest too, from its bare pixels: the canvas itself may not have come over)
+  for (let i = 0; i <= last; i++) {
+    const x = half(Math.max(1, W >> i), Math.max(1, H >> i));
+    gl.texSubImage2D(gl.TEXTURE_2D, i, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, x.getImageData(0, 0, x.canvas.width, x.canvas.height));
+    if (from !== canvas) from.width = from.height = 1;
+    from = x.canvas;
+  }
+  from.width = from.height = 1;
+}
+
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w));
