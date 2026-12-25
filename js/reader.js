@@ -16,6 +16,7 @@ import { InkLayer } from './ink.js';
 import { openPdf, renderQueue, readOutline } from './pdfdoc.js';
 import * as pagestore from './pagestore.js';
 import { canvasTexture, standInPage } from './textures.js';
+import { Notes } from './notes.js';
 import * as store from './store.js';
 import { DEG, _N, _P, _T, _U, _e, _m, _q, _v, _w } from './reader-common.js';
 import { ReaderFit } from './reader-fit.js';
@@ -196,6 +197,7 @@ export class Reader {
 
     this.ink = new InkLayer(this.meta.id, d.Wp / d.Hp, (page) => this.onInkChanged(page), () => app.invalidate());
     this.ink.onLost = () => app.ui.toast('No room left: your last marks could not be saved', 6000);
+    this.openNotes();
     this.ink.load().then(() => this.refreshAllLeafTextures());
     this.placeLightFrame();
     this.measureView();
@@ -263,6 +265,8 @@ export class Reader {
     if (this.follow) this.followEnd();
     this.ink && this.ink.cancel();
     this.closeText();
+    this.startNote(false);
+    this.app.canvas.title = '';
     this.tool = null;
     this.drawing = this.gesture = null;
     this.riding = null;
@@ -291,6 +295,8 @@ export class Reader {
     this.saveSpread();
     this.ink.cancel();
     this.ink.saveNow();
+    app.ui.closeNote();
+    if (this.noteT) this.saveNotes();
     const c = (this.held = document.createElement('canvas'));
     c.className = 'held';
     app.draw();
@@ -929,6 +935,7 @@ export class Reader {
   saveNow() {
     if (!this.active) return;
     if (this.ink) this.ink.saveNow();
+    if (this.noteT) this.saveNotes();
     if (!this._saveT) return;
     clearTimeout(this._saveT);
     this.saveSpread();
@@ -955,6 +962,7 @@ export class Reader {
 
   // =============================================================== tools & bar
   setTool(tool) {
+    this.startNote(false);
     this.tool = this.tool === tool ? null : tool;
     if (!this.tool) this.app.ui.toggleInkPop(false);
     this.hover.target = 0;
@@ -1040,12 +1048,24 @@ export class Reader {
 
 
   toggleBookmark() {
-    const b = new Set(this.meta.bookmarks || []);
-    if (b.has(this.s)) {
-      b.delete(this.s);
-      if (this.meta.flagNames) delete this.meta.flagNames[this.s];
-    } else b.add(this.s);
-    this.meta.bookmarks = [...b].sort((a, c) => a - c);
+    this.setBookmark(this.s, (this.meta.bookmarks || []).includes(this.s) ? null : {});
+    this.app.ui.onFlags();
+  }
+
+  /** A bookmark at the place s, with its name and colour if it has them; null: none there. */
+  setBookmark(s, flag) {
+    const { meta } = this;
+    const b = new Set(meta.bookmarks || []);
+    if (flag) b.add(s);
+    else b.delete(s);
+    meta.bookmarks = [...b].sort((a, c) => a - c);
+    for (const [k, x] of [['flagNames', flag && flag.name], ['flagColors', flag && flag.color]]) {
+      const all = { ...(meta[k] || {}) };
+      if (x) all[s] = x;
+      else delete all[s];
+      if (Object.keys(all).length) meta[k] = all;
+      else delete meta[k];
+    }
     store.putBook(this.meta).catch(() => {});
     this.syncFlags();
     this.updateBar();
@@ -1069,6 +1089,7 @@ export class Reader {
       undo: this.ink ? this.ink.undoStack.length > 0 : false,
       redo: this.ink ? this.ink.redoStack.length > 0 : false,
     });
+    this.app.ui.syncNote();
   }
 
 
@@ -1160,8 +1181,12 @@ export class Reader {
       case 'b':
         this.toggleBookmark();
         return true;
+      case 'n':
+        this.startNote();
+        return true;
       case 'Escape':
-        if (this.tool) this.setTool(this.tool);
+        if (this.placing) this.startNote(false);
+        else if (this.tool) this.setTool(this.tool);
         else if (this.picked) this.dropPicked();
         else if (this.search) this.endSearch();
         else if (this.zoomed) this.home();
@@ -1174,8 +1199,8 @@ export class Reader {
 
 // The reader's parts, each in its own module, joined into one class: the fit (reader-fit.js), one page or both
 // (reader-view.js), the pages' images (pages.js) and small pictures (thumbs.js), turning leaves (turning.js), gestures
-// (gestures.js) and the words (words.js).
-for (const part of [ReaderFit, View, Pages, Turning, Gestures, Words, Thumbs]) {
+// (gestures.js), the words (words.js) and sticky notes (notes.js).
+for (const part of [ReaderFit, View, Pages, Turning, Gestures, Words, Thumbs, Notes]) {
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;
   Object.defineProperties(Reader.prototype, props);

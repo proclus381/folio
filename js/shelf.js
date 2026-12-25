@@ -352,7 +352,7 @@ export class Shelf {
   syncMarkers(e) {
     if (!e.model) return; // (its flags come with it, when it's built)
     const flags = flagsOf(e.meta);
-    const sig = `${e.liftedFlag || ''}|${flags.map((f) => f.key + f.u.toFixed(3)).join(',')}`;
+    const sig = `${e.liftedFlag || ''}|${flags.map((f) => f.key + f.u.toFixed(3) + f.tone).join(',')}`;
     if (e.marks && e.marks.sig === sig) return;
     this.clearMarkers(e);
     const marks = { sig, flags, flagMesh: null, items: [] };

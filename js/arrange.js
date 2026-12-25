@@ -118,7 +118,7 @@ function compare(order, marks) {
       return (a, b) => STATUS_ORDER[status(a)] - STATUS_ORDER[status(b)] || frac(b) - frac(a) || (b.openedAt || 0) - (a.openedAt || 0);
     }
     case 'marked': {
-      const score = (m) => (marks.get(m.id) || 0) + (m.bookmarks ? m.bookmarks.length : 0);
+      const score = (m) => (marks.get(m.id) || 0) + (m.bookmarks ? m.bookmarks.length : 0) + (m.notes ? m.notes.length : 0);
       return (a, b) => score(b) - score(a) || (b.openedAt || 0) - (a.openedAt || 0);
     }
     case 'manual':

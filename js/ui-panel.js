@@ -10,30 +10,13 @@ import * as store from './store.js';
 import { CLOTHS, CLOTH_NAMES } from './textures.js';
 import { flagsOf } from './markers.js';
 import { Numbers, fold } from './text.js';
-import { $, choose, esc, field, fill, slider, typing } from './ui-common.js';
+import { $, ask, binRow, choose, esc, field, fill, slider, typing } from './ui-common.js';
 import { SKIN_TILES, coverPic, spinePic, spineSize, tile } from './ui-pictures.js';
 
 const bytes = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(n > 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round((n || 0) / 1e3))} KB`);
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base', numeric: true });
 const books = (n) => `${n} ${n === 1 ? 'book' : 'books'}`;
 const read = (m) => (m.pages ? Math.min(100, Math.round((100 * readTo(m)) / m.pages)) : 0);
-
-/** A bin that asks before it acts: ✓ does it, × doesn't. */
-const binRow = (act, name, sure) => `<div class="confirm" data-ask="${act}">
-  <button type="button" class="btn" data-act="${act}" aria-label="${name}" title="${name}">${ICON.trash}</button>
-  <button type="button" class="btn red" data-act="${act}-yes" aria-label="${sure}" title="${sure}" hidden>${ICON.trash}${ICON.check}</button>
-  <button type="button" class="btn" data-act="${act}-no" aria-label="Keep it" hidden>${ICON.close}</button></div>`;
-function ask(body, act, go) {
-  const row = body.querySelector(`[data-ask="${act}"]`);
-  const [bin, yes, no] = row.children;
-  const open = (on) => {
-    bin.hidden = on;
-    yes.hidden = no.hidden = !on;
-  };
-  bin.addEventListener('click', () => open(true));
-  no.addEventListener('click', () => open(false));
-  yes.addEventListener('click', go);
-}
 
 export class PanelUI {
   initPanel() {
@@ -108,7 +91,7 @@ export class PanelUI {
     const find = $('f-books');
     if (find) {
       find.addEventListener('input', () => {
-        const words = fold(find.value).f.split(' ').filter(Boolean);
+        const words = find.value.split(/\s+/).map((w) => fold(w).f.trim()).filter(Boolean);
         const its = new Map(metas.map((m) => [m.id, fold(`${m.title} ${m.author || ''}`).f]));
         let n = 0;
         for (const b of list.querySelectorAll('[data-id]')) {
@@ -368,7 +351,7 @@ export class PanelUI {
        <div class="goon">${reading ? '' : `<button type="button" class="btn main" data-act="open" aria-label="${go}" title="${go}">${ICON.open}${spread ? nums.name(page) : ''}</button>`}<div class="meter"><i style="width:${read({ ...meta, spread })}%"></i></div><span class="quiet">${reading ? `${nums.name(page)} / ` : ''}${reading ? nums.name(meta.pages) : meta.pages}</span></div>
        <div class="seg" role="tablist" style="margin-top:22px"${reading ? ' hidden' : ''}><button type="button" role="tab" data-tab="reading" aria-label="Contents and marks" title="Contents and marks">${ICON.index}</button><button type="button" role="tab" data-tab="book" aria-label="The book itself" title="The book itself">${ICON.book}</button></div>
        <div data-pane="reading">
-         <section id="d-flags"${flags.length ? '' : ' hidden'}><div class="chips">${flags.map((f) => `<button type="button" class="strip" data-page="${f.page}" aria-label="Bookmark, page ${esc(f.label)}">${esc(f.name || f.label)}</button>`).join('')}</div></section>
+         <section id="d-flags"${flags.length ? '' : ' hidden'}><div class="chips">${flags.map((f) => `<button type="button" class="strip" style="--flag:${f.tone}" data-page="${f.page}" aria-label="Bookmark, page ${esc(f.label)}">${esc(f.name || f.label)}</button>`).join('')}</div></section>
          <section id="d-marks" hidden></section>
          ${outline.length ? `<section><ul class="rows">${outline.map((o, i) => `<li><button type="button" class="d${Math.min(3, o.depth)}${i === here ? ' here' : ''}" data-page="${o.page || ''}"><span>${esc(o.title)}</span><span class="n">${o.page ? esc(nums.name(o.page)) : ''}</span></button></li>`).join('')}</ul></section>` : ''}
        </div>
@@ -571,6 +554,7 @@ const HOW = `<section><div class="how">
   ['⌘ F', 'Search'],
   ['⌘ Z', 'Undo; with ⇧, redo'],
   ['B', 'Bookmark'],
+  ['N', 'Sticky note'],
   ['R', 'Back to where you were'],
   ['+ − 0', 'Zoom'],
   ['M', 'Reading glass'],

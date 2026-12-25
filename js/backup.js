@@ -3,6 +3,7 @@
 // you were, bookmarks, all you marked and wrote, and the settings. Bringing one back never takes anything away.
 import { loadShelves, saveShelves } from './arrange.js';
 import { fromOf, relay } from './leaves.js';
+import { joinNotes } from './notes.js';
 import { openPdf } from './pdfdoc.js';
 import * as store from './store.js';
 import { carry, setAlike } from './textbook.js';
@@ -33,7 +34,7 @@ export async function makeBackup(metas, step = () => {}) {
       // (what it was made from, and where each line of it stands: to be set again in another way)
       const ext = (kept.srcName.match(/\.\w+$/) || ['.txt'])[0].toLowerCase();
       book.made = { src: `Texts/${name}${ext}`, srcName: kept.srcName, map: `texts/${m.id}.json` };
-      files.push({ name: book.made.src, blob: kept.src, title: m.title }, { name: book.made.map, blob: new Blob([JSON.stringify(kept.map)], { type: 'application/json' }), title: m.title });
+      files.push({ name: book.made.src, blob: kept.src, title: m.title }, { name: book.made.map, blob: new Blob([writeMap(kept.map)], { type: 'application/json' }), title: m.title });
     }
     books.push(book);
     const its = await store.getMarks(m.id);
@@ -66,7 +67,7 @@ export async function openBackup(file) {
 
 /**
  * Bring a backup back. Books that aren't here are added as they were. Those that are keep what they have, and get what is
- * only in the backup: marks on pages without any, bookmarks, their names; your place is the one you read at last. The
+ * only in the backup: marks on pages without any, bookmarks, their names, sticky notes; your place is the one you read at last. The
  * settings come along only into an empty library. `metas` are changed in place. → { added, joined, lost: titles of books
  * whose PDF is missing from the file, settings: true if they were taken over }
  */
@@ -121,10 +122,19 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
   return res;
 }
 
+// Where the lines stand (textbook.js: Places) is kept in typed arrays, which JSON would write as objects without a length;
+// backups made that way are read all the same.
+const writeMap = (map) => JSON.stringify(map, (k, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v));
+function readMap(json) {
+  const map = JSON.parse(json);
+  const floats = (v) => Float32Array.from(Object.values(v));
+  return { ...map, places: floats(map.places), lines: map.lines.map(floats) };
+}
+
 async function madeOf(made, parts) {
   const src = made && parts.get(made.src);
   const map = made && parts.get(made.map);
-  return src && map ? { src: new Blob([await src.arrayBuffer()]), srcName: made.srcName, map: JSON.parse(await map.text()) } : null;
+  return src && map ? { src: new Blob([await src.arrayBuffer()]), srcName: made.srcName, map: readMap(await map.text()) } : null;
 }
 
 async function join(mine, was, marks, theirs) {
@@ -134,9 +144,9 @@ async function join(mine, was, marks, theirs) {
     if (!own || !own.map || !theirs.pdf || !theirs.map) return false;
     const doc = await openPdf(await own.blob.arrayBuffer());
     try {
-      const gone = await carry({ meta: was, marks, blob: theirs.pdf, map: JSON.parse(await theirs.map.text()) }, { doc, map: own.map, rtl: !!mine.rtl, pages: mine.pages });
+      const gone = await carry({ meta: was, marks, blob: theirs.pdf, map: readMap(await theirs.map.text()) }, { doc, map: own.map, rtl: !!mine.rtl, pages: mine.pages });
       marks = gone.marks || new Map();
-      was = { ...was, spread: gone.spread ?? mine.spread, bookmarks: gone.bookmarks, flagNames: gone.flagNames };
+      was = { ...was, spread: gone.spread ?? mine.spread, bookmarks: gone.bookmarks, flagNames: gone.flagNames, flagColors: gone.flagColors, notes: gone.notes };
     } finally {
       doc.destroy();
     }
@@ -145,6 +155,9 @@ async function join(mine, was, marks, theirs) {
   mine.bookmarks = [...flags].sort((a, b) => a - b);
   const names = { ...(was.flagNames || {}), ...(mine.flagNames || {}) };
   if (Object.keys(names).length) mine.flagNames = names;
+  const colors = { ...(was.flagColors || {}), ...(mine.flagColors || {}) };
+  if (Object.keys(colors).length) mine.flagColors = colors;
+  if (was.notes && was.notes.length) mine.notes = joinNotes(mine.notes, was.notes);
   if (!mine.own && was.own) mine.own = was.own;
   if ((was.openedAt || 0) > (mine.openedAt || 0)) {
     mine.spread = was.spread;

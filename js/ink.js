@@ -12,6 +12,7 @@
 // overlaps itself, and the very same outlines go into the exported PDF.
 
 import * as THREE from 'three';
+import { drawNote, noteBox } from './notes.js';
 import * as store from './store.js';
 
 // ------------------------------------------------------------------ inks & settings
@@ -204,7 +205,8 @@ export class InkLayer {
     this.layers = new Map(); // page → { canvas, ctx, base, bctx, tex, dirty, baseDirty }; base: the marks without the one being written
     this.fine = new Set(); // the pages drawn finer
     this.finds = new Map(); // page → what a search found there: [{ x0, x1, y0, y1, on }] (words.js)
-    this.over = null; // what is picked up, or about to be highlighted: { page, wash: [boxes], ends, strokes, box }
+    this.notes = new Map(); // page → the sticky notes on it (notes.js)
+    this.over = null; // what is picked up, about to be highlighted, or a note being moved: { page, wash: [boxes], ends, strokes, note, box }
     this.undoStack = [];
     this.redoStack = [];
     this.live = null; // { page, stroke, kind, sens, k, su, sv, sp, ru, rv, rp }
@@ -231,7 +233,7 @@ export class InkLayer {
   texture(page) {
     const strokes = this.marks.get(page);
     const live = this.live && this.live.page === page;
-    if ((!strokes || !strokes.length) && !live && !this.finds.has(page) && !(this.over && this.over.page === page)) {
+    if ((!strokes || !strokes.length) && !live && !this.finds.has(page) && !this.notes.has(page) && !(this.over && this.over.page === page)) {
       const l = this.layers.get(page);
       if (l) {
         l.tex.dispose();
@@ -411,6 +413,7 @@ export class InkLayer {
     const all = (x) => {
       x.clearRect(0, 0, W, H);
       drawFinds(x, this.finds.get(page), W, H);
+      for (const n of this.notes.get(page) || []) drawNote(x, n, W, H);
       for (const s of this.marks.get(page) || []) drawStroke(x, s, W, H);
     };
     if (l.base) {
@@ -448,7 +451,17 @@ export class InkLayer {
     for (const page of new Set([...was.keys(), ...finds.keys()])) if (say(was.get(page)) !== say(finds.get(page))) this.invalidate(page);
   }
 
-  /** What lies over a page's marks for now: { page, wash, ends, strokes }, or null. Only where it changed is redrawn. */
+  setNotes(notes) {
+    const was = this.notes;
+    const say = (l) => (l ? l.map((n) => `${n.id},${n.u},${n.v},${n.c},${n.t ? 1 : 0}`).join('|') : '');
+    this.saidNotes ||= new Map();
+    const said = new Map([...notes].map(([page, l]) => [page, say(l)]));
+    this.notes = notes;
+    for (const page of new Set([...was.keys(), ...notes.keys()])) if (this.saidNotes.get(page) !== said.get(page)) this.invalidate(page);
+    this.saidNotes = said; // (the notes themselves are changed in place)
+  }
+
+  /** What lies over a page's marks for now: { page, wash, ends, strokes, note }, or null. Only where it changed is redrawn. */
   setOver(over) {
     const was = this.over;
     this.over = over;
@@ -479,6 +492,7 @@ export class InkLayer {
   drawOver(page, ctx, W, H) {
     const o = this.over;
     if (!o || o.page !== page) return;
+    if (o.note) drawNote(ctx, o.note, W, H);
     for (const s of o.strokes || []) drawStroke(ctx, s, W, H);
     if (o.wash) drawWash(ctx, o.wash, o.ends, W, H);
   }
@@ -751,6 +765,7 @@ function overBox(o, aspect) {
   }
   for (const s of o.strokes || [])
     for (let i = 0; i < s.pts.length; i += 2) add({ x0: s.pts[i] - s.w, x1: s.pts[i] + s.w, y0: s.pts[i + 1] - s.w * aspect, y1: s.pts[i + 1] + s.w * aspect });
+  if (o.note) add(noteBox(o.note, aspect));
   return r || { x0: 0, x1: 0, y0: 0, y1: 0 };
 }
 

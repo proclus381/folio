@@ -3,10 +3,11 @@
 import { ICON, nameIt } from './icons.js';
 import { clamp } from './anim.js';
 import { drawStroke, inkSettings } from './ink.js';
-import * as store from './store.js';
+import { noteColor } from './notes.js';
 import { firstInside, pageOf } from './leaves.js';
 import { notesOn } from './textmarks.js';
 import { $, esc, field, typing } from './ui-common.js';
+import { plain } from './text.js';
 import { wordsUnder } from './words.js';
 
 const AT_ONCE = 120; // rows of finds laid out at a time
@@ -23,6 +24,7 @@ export class BookUI {
       const r = this.app.reader;
       if (!b || !r.picked) return;
       if (b.dataset.mark) return r.markPicked(b.dataset.mark);
+      if (b.dataset.act === 'note') return r.notePicked();
       const text = r.pickedText();
       if (b.dataset.act === 'find') {
         r.dropPicked();
@@ -83,9 +85,10 @@ export class BookUI {
       `<div class="meter" id="f-way" hidden><i></i></div>
        <div id="f-finds" hidden></div>
        <div id="f-rest">
-         <div class="seg" role="tablist">${outline.length ? t('contents', 'index', 'Contents') : ''}${t('pages', 'pages', 'Pages')}${t('notes', 'mark', 'Your notes')}<button type="button" data-act="all" aria-label="All books" title="All books">${ICON.shelf}</button></div>
+         <div class="seg" role="tablist">${outline.length ? t('contents', 'index', 'Contents') : ''}${t('pages', 'pages', 'Pages')}${t('flags', 'flag', 'Bookmarks')}${t('notes', 'mark', 'Your notes')}<button type="button" data-act="all" aria-label="All books" title="All books">${ICON.shelf}</button></div>
          <div data-pane="contents"><ul class="rows">${outline.map((o, i) => `<li><button type="button" class="d${Math.min(3, o.depth)}${i === here ? ' here' : ''}" data-page="${o.page || ''}"><span>${esc(o.title)}</span><span class="n">${o.page ? r.pageName(o.page) : ''}</span></button></li>`).join('')}</ul></div>
          <div data-pane="pages"><div class="thumbs" style="--shape:${(r.d.Wp / r.d.Hp).toFixed(4)}"></div></div>
+         <div data-pane="flags"></div>
          <div data-pane="notes"></div>
        </div>`,
       field('f-q', 'Search in this book', finding && r.search ? r.search.q : ''),
@@ -122,12 +125,13 @@ export class BookUI {
     });
     const made = {};
     if (tab === 'contents' && !outline.length) tab = 'pages';
-    const first = tab || (outline.length ? this.bookTab : this.bookTab === 'notes' ? 'notes' : 'pages') || 'contents';
+    const first = tab || (outline.length ? this.bookTab : ['notes', 'flags'].includes(this.bookTab) ? this.bookTab : 'pages') || 'contents';
     this.tabs(body, first, (k) => {
       if (k !== 'pages' || outline.length) this.bookTab = k;
       if (!made[k]) {
         made[k] = true;
         if (k === 'pages') this.fillPages(body.querySelector('.thumbs'));
+        if (k === 'flags') this.fillFlags(body.querySelector('[data-pane="flags"]'));
         if (k === 'notes') this.fillNotes(body.querySelector('[data-pane="notes"]'));
       }
       const at = body.querySelector(`[data-pane="${k}"] .here`);
@@ -262,29 +266,23 @@ export class BookUI {
   }
 
   // ------------------------------------------------------------------ what you marked and wrote
-  /** In the order of the pages: bookmarks (with a name, if you give them one), highlighted words, a look at what you wrote. */
+  /** In the order of the pages: highlighted words, a look at what you wrote, sticky notes. (The bookmarks: ui-notes.js.) */
   fillNotes(box) {
     const r = this.app.reader;
     const { meta, ink } = r;
-    const outline = r.outline || meta.outline || [];
-    const chapter = (p) => {
-      let t = '';
-      for (const o of outline) if (o.page && (meta.rtl ? o.page >= p : o.page <= p + 1)) t = o.title;
-      return t;
-    };
     const rows = [];
-    for (const s of meta.bookmarks || []) rows.push({ page: pageOf(r.d.from, meta.pages, s), flag: s });
+    for (const n of meta.notes || []) if (n.t) rows.push({ page: n.page, y: n.v, sticky: n, text: n.q ? `${n.t}\n“${n.q}”` : n.t });
     for (const page of ink.pagesWithMarks()) for (const g of notesOn(ink.marks.get(page), ink.aspect)) rows.push({ page, ...g });
-    rows.sort((a, b) => (meta.rtl ? b.page - a.page : a.page - b.page) || (a.flag != null ? -1 : a.y ?? 0) - (b.flag != null ? -1 : b.y ?? 0));
+    rows.sort((a, b) => (meta.rtl ? b.page - a.page : a.page - b.page) || a.y - b.y);
     if (!rows.length) {
-      box.innerHTML = `<div class="none" role="img" aria-label="No bookmarks or marks yet">${ICON.flag}${ICON.mark}</div>`;
+      box.innerHTML = `<div class="none" role="img" aria-label="No marks or notes yet">${ICON.mark}${ICON.note}</div>`;
       return;
     }
-    box.innerHTML = `<div class="line" style="justify-content:flex-end" hidden><button type="button" class="ib" data-act="copy-notes" aria-label="Copy the highlighted words" title="Copy the highlighted words">${ICON.copy}</button></div>
+    box.innerHTML = `<div class="line" style="justify-content:flex-end"${rows.some((x) => x.sticky) ? '' : ' hidden'}><button type="button" class="ib" data-act="copy-notes" aria-label="Copy the highlighted words and notes" title="Copy the highlighted words and notes">${ICON.copy}</button></div>
       <ul class="rows notes">${rows
         .map((x, i) =>
-          x.flag != null
-            ? `<li class="flag"><i></i><input data-flag="${x.flag}" value="${esc((meta.flagNames || {})[x.flag] || '')}" placeholder="${esc(chapter(x.page) || 'Bookmark')}" aria-label="The bookmark's name" autocomplete="off" enterkeyhint="done"><button type="button" class="n" data-page="${x.page}" aria-label="Go to page ${esc(r.pageName(x.page))}">${esc(r.pageName(x.page))}</button></li>`
+          x.sticky
+            ? `<li><button type="button" data-sticky="${i}" style="--c:rgb(${noteColor(x.sticky.c).rgb.join(',')})"><i class="slip"></i><span class="w">${esc(x.sticky.t)}${x.sticky.q ? `<small>${esc(x.sticky.q)}</small>` : ''}</span><span class="n">${esc(r.pageName(x.page))}</span></button></li>`
             : `<li><button type="button" data-page="${x.page}" data-note="${i}"${x.color ? ` style="--c:rgb(${x.color.join(',')})"` : ''}>${x.color ? '<span class="w lit"></span>' : '<canvas></canvas>'}<span class="n">${esc(r.pageName(x.page))}</span></button></li>`,
         )
         .join('')}</ul>`;
@@ -297,7 +295,7 @@ export class BookUI {
         continue;
       }
       const say = (t) => {
-        x.text = x.strokes.map((s) => (s.t != null || !t ? s.t : wordsUnder(t, s))).filter(Boolean).join(' ').replace(/(\p{L})[-\u00ad¬] (?=\p{Ll})/gu, '$1');
+        x.text = plain(x.strokes.map((s) => (s.t != null || !t ? s.t : wordsUnder(t, s))).filter(Boolean).join('\n'));
         if (x.text) {
           el.innerHTML = `<mark>${esc(x.text)}</mark>`;
           tools.hidden = false;
@@ -319,18 +317,11 @@ export class BookUI {
       const lines = rows.filter((x) => x.text).map((x) => `${x.text} (${r.pageName(x.page)})`);
       this.copy(`${[meta.author, meta.title].filter(Boolean).join(', ')}\n\n${lines.join('\n\n')}`);
     });
-    for (const f of box.querySelectorAll('[data-flag]')) {
-      typing(f);
-      f.addEventListener('change', () => {
-        const names = { ...(meta.flagNames || {}) };
-        const v = f.value.trim();
-        if (v) names[f.dataset.flag] = v;
-        else delete names[f.dataset.flag];
-        meta.flagNames = names;
-        store.putBook(meta).catch(() => {});
-        r.syncFlags();
+    for (const b of box.querySelectorAll('[data-sticky]'))
+      b.addEventListener('click', () => {
+        this.closePanel();
+        r.goToNote(rows[+b.dataset.sticky].sticky);
       });
-    }
   }
 
   // ------------------------------------------------------------------ words picked up

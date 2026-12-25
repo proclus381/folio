@@ -181,6 +181,7 @@ body[data-mode='reading'] .cap,
 #details-btn[aria-pressed='true'],
 #now-btn[aria-pressed='true'],
 #rb-mag[aria-pressed='true'],
+#rb-note[aria-pressed='true'],
 .toggle[aria-pressed='true'] {
   background: var(--fill2);
 }
@@ -734,6 +735,73 @@ input[type='range']::-moz-range-thumb {
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
 }
 
+/* ------------------------------------------------------------------ a sticky note, opened */
+#note-pop {
+  --c: rgb(255, 222, 84);
+  width: 318px;
+  z-index: 21;
+}
+#note-quote {
+  margin: 0 2px 10px;
+  padding-left: 10px;
+  border-left: 3px solid var(--fill2);
+  font: 400 15px/1.4 var(--serif);
+  color: var(--text2);
+  max-height: 63px;
+  overflow: auto;
+}
+#note-text {
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  max-height: 40vh;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 3px 3px 16px 3px;
+  resize: none;
+  font: 400 17px/1.45 var(--ui);
+  color: #1f1c14;
+  background: color-mix(in srgb, var(--c) 62%, #fff);
+  box-shadow: inset 0 -14px 18px -16px rgba(0, 0, 0, 0.18);
+  user-select: text;
+  -webkit-user-select: text;
+}
+#note-text:focus {
+  outline: none;
+}
+#note-text::placeholder {
+  color: rgba(31, 28, 20, 0.5);
+}
+#note-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+#note-foot .inks {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+}
+#note-foot .dot {
+  width: 28px;
+  height: 28px;
+}
+#note-foot .confirm {
+  gap: 6px;
+}
+#note-foot .btn {
+  min-width: 44px;
+  padding: 0 10px;
+}
+/* (asked whether it may go, the colours make room) */
+#note-foot:has([data-act='note-del-yes']:not([hidden])) .inks {
+  display: none;
+}
+#note-foot:has([data-act='note-del-yes']:not([hidden])) .confirm {
+  flex: 1;
+}
+
 /* ------------------------------------------------------------------ the tool in hand */
 #ink-pop {
   width: 332px;
@@ -1230,6 +1298,60 @@ input[type='range']::-moz-range-thumb {
   min-width: 44px;
   justify-content: flex-end;
   padding: 0;
+}
+.notes .flag .strip {
+  min-width: 34px;
+  height: 44px;
+  justify-content: center;
+}
+.notes .flag .ib {
+  min-width: 40px;
+  justify-content: center;
+  color: var(--text2);
+}
+.notes .flag .ib svg {
+  width: 18px;
+  height: 18px;
+}
+.flags .flag {
+  gap: 2px;
+  padding: 0 0 0 2px;
+  border-radius: 12px;
+}
+.flags .at {
+  background: var(--fill);
+}
+.flags .off :is(input, .strip, .n) {
+  opacity: 0.35;
+}
+[data-act='flag-here'] {
+  width: 100%;
+}
+[data-act='flag-here'] svg {
+  margin-right: 8px;
+}
+/* a sticky note in the list */
+.notes .slip {
+  flex: none;
+  align-self: flex-start;
+  width: 20px;
+  height: 20px;
+  margin: 2px 2px 0 0;
+  background: var(--c);
+  clip-path: polygon(0 0, 100% 0, 100% 68%, 68% 100%, 0 100%);
+}
+.notes button:has(.slip) .w {
+  font-family: var(--ui);
+  white-space: pre-line;
+}
+.notes .w small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 3px;
+  font: 400 14px/1.4 var(--serif);
+  color: var(--text2);
 }
 .chips {
   display: flex;
@@ -1774,15 +1896,22 @@ body[data-mode='reading'] #empty {
     margin: 0;
   }
   .tray-tools button {
-    width: 42px;
+    width: 36px;
   }
   .tray-tools canvas {
-    left: -3px;
+    left: -6px;
+  }
+  .tray-more .ib {
+    min-width: 38px;
+    width: 38px;
   }
   /* (with a way back or a redo beside them, everything moves up a little) */
-  #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) :is(.tray-tools button, #rb-undo, #rb-redo) {
-    width: 35px;
-    min-width: 35px;
+  #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) :is(.tray-tools button, #rb-undo, #rb-redo, #rb-note) {
+    width: 33px;
+    min-width: 33px;
+  }
+  #tray:has(#rb-back:not([hidden])):has(#rb-redo:not([hidden])) #rb-note {
+    display: none;
   }
   #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) .tray-tools canvas {
     left: -6px;

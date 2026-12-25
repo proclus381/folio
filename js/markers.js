@@ -11,6 +11,14 @@ import { Numbers } from './text.js';
 export const FLAG = { W: 0.95, H: 1.5, STUCK: 0.5, LIFT: 0.55 };
 // one red, but no two strips of paper beside each other catch the light alike
 const TONES = ['#d3252e', '#bd1d27', '#e03a36'];
+/** The colours a bookmark can have (meta.flagColors; without one it is red). */
+export const FLAG_COLORS = [
+  { id: 'red', hex: TONES[0] },
+  { id: 'amber', hex: '#dd9a1c' },
+  { id: 'green', hex: '#3d8c52' },
+  { id: 'blue', hex: '#2d6cb3' },
+  { id: 'violet', hex: '#7c4fa6' },
+];
 const PHI = 0.6180339887;
 
 // ------------------------------------------------------------------ which flags a book has
@@ -26,13 +34,14 @@ export function flagsOf(meta) {
   const out = [];
   const nums = new Numbers(meta);
   const names = meta.flagNames || {};
+  const colors = meta.flagColors || {};
   for (const s of meta.bookmarks || []) {
     if (!(s >= 0 && s <= leaves)) continue;
     const k = s < leaves ? s : leaves - 1;
     const page = pageOf(from, pages, s);
-    out.push({ key: 'b' + s, kind: 'bookmark', k, page, label: nums.name(page), name: names[s] || '', spread: s, tone: TONES[0], front: s < leaves, u: slot(k, 0.5) });
+    out.push({ key: 'b' + s, kind: 'bookmark', k, page, label: nums.name(page), name: names[s] || '', spread: s, tone: (FLAG_COLORS.find((c) => c.id === colors[s]) || FLAG_COLORS[0]).hex, front: s < leaves, u: slot(k, 0.5) });
   }
-  [...out].sort((a, b) => a.u - b.u).forEach((f, i) => (f.tone = TONES[i % TONES.length]));
+  [...out].sort((a, b) => a.u - b.u).forEach((f, i) => f.tone === TONES[0] && (f.tone = TONES[i % TONES.length]));
   return out.sort((a, b) => a.k - b.k);
 }
 

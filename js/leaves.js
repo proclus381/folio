@@ -9,7 +9,7 @@
 //   2  the leaves begin with page 2: a cover was put before a typeset book, whose odd pages are the PDF's even ones
 // What was found out about a book is kept (meta.cut), so a cover can go in and out again.
 //
-// Places in a book (meta.spread, bookmarks, flagNames) say how many leaves lie on the left; when the pages move to other
+// Places in a book (meta.spread, bookmarks, flagNames, flagColors) say how many leaves lie on the left; when the pages move to other
 // leaves, those are counted anew (relay).
 
 export const fromOf = (meta) => meta.from || 1;
@@ -66,7 +66,7 @@ export function relay(meta, to) {
     meta.side = onRight(to, n) ? 1 : 0;
   } else if (meta.spread) meta.spread = moved(meta.spread, from, to);
   if (meta.bookmarks) meta.bookmarks = [...new Set(meta.bookmarks.map((s) => moved(s, from, to)))].sort((a, b) => a - b);
-  if (meta.flagNames) meta.flagNames = Object.fromEntries(Object.entries(meta.flagNames).map(([s, name]) => [moved(+s, from, to), name]));
+  for (const k of ['flagNames', 'flagColors']) if (meta[k]) meta[k] = Object.fromEntries(Object.entries(meta[k]).map(([s, x]) => [moved(+s, from, to), x]));
   if ((to - from) % 2) delete meta.inner; // (the other side of every page is at the spine now: to be measured again)
   if (to === 1) delete meta.from;
   else meta.from = to;

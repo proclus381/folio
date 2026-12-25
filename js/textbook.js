@@ -185,7 +185,7 @@ export class Places {
 
 /**
  * The places and marks of a book set in one way, in the same book set in another. from: { meta, marks, blob, map };
- * to: { doc, map, rtl, pages } → { spread (null: not begun), bookmarks, flagNames, at, marks (null: none) }
+ * to: { doc, map, rtl, pages } → { spread (null: not begun), bookmarks, flagNames, flagColors, at, marks (null: none), notes }
  */
 export async function carry(from, to) {
   const { meta } = from;
@@ -208,21 +208,27 @@ export async function carry(from, to) {
   };
   const spread = meta.spread != null && meta.spread !== startOf(meta) ? Math.min(go(meta.spread), leavesOf(to.pages)) : null;
   const flagNames = {};
+  const flagColors = {};
   const flags = (meta.bookmarks || []).map((s) => {
     const n = go(s);
+    if ((meta.flagColors || {})[s]) flagColors[n] = meta.flagColors[s];
     if ((meta.flagNames || {})[s]) flagNames[n] = meta.flagNames[s];
     return n;
   });
   let marks = null;
-  if ([...from.marks.values()].some((l) => l.length)) {
+  let notes = (meta.notes || []).filter((n) => n.t);
+  const marked = [...from.marks.values()].some((l) => l.length);
+  if (marked || notes.length) {
     const before = await openPdf(await from.blob.arrayBuffer());
     try {
-      ({ marks } = await moveMarks(from.marks, { doc: before, map: from.map, was }, { doc: to.doc, map: to.map, now }));
+      const moved = await moveMarks(from.marks, notes, { doc: before, map: from.map, was }, { doc: to.doc, map: to.map, now });
+      notes = moved.notes;
+      if (marked) marks = moved.marks;
     } finally {
       before.destroy();
     }
   }
-  return { spread, bookmarks: [...new Set(flags)].sort((a, b) => a - b), flagNames, at: kept, marks };
+  return { spread, bookmarks: [...new Set(flags)].sort((a, b) => a - b), flagNames, flagColors, at: kept, marks, notes };
 }
 
 /** Are two of them set alike, so that a page of one is that page of the other? */
@@ -261,6 +267,10 @@ export async function resetBook(meta, choice, { ready = null, step = null } = {}
   meta.bookmarks = gone.bookmarks;
   if (Object.keys(gone.flagNames).length) meta.flagNames = gone.flagNames;
   else delete meta.flagNames;
+  if (Object.keys(gone.flagColors).length) meta.flagColors = gone.flagColors;
+  else delete meta.flagColors;
+  if (gone.notes.length) meta.notes = gone.notes;
+  else delete meta.notes;
   for (const k of ['side', 'near', 'nums', 'own', 'from']) delete meta[k];
   meta.size = pdf.size;
   meta.text = { ...saidOf(made, choice, said), at: gone.at };

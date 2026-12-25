@@ -25,3 +25,20 @@ export function typing(field, enter = () => field.blur()) {
 
 /** A field to search with, as it stands in a panel's head. */
 export const field = (id, name, value = '') => `<label class="find">${ICON.loupe}<input type="search" id="${id}" value="${esc(value)}" aria-label="${name}" placeholder="" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><span class="n" aria-live="polite"></span></label>`;
+
+/** A bin that asks before it acts: ✓ does it, × doesn't. */
+export const binRow = (act, name, sure) => `<div class="confirm" data-ask="${act}">
+  <button type="button" class="btn" data-act="${act}" aria-label="${name}" title="${name}">${ICON.trash}</button>
+  <button type="button" class="btn red" data-act="${act}-yes" aria-label="${sure}" title="${sure}" hidden>${ICON.trash}${ICON.check}</button>
+  <button type="button" class="btn" data-act="${act}-no" aria-label="Keep it" hidden>${ICON.close}</button></div>`;
+export function ask(body, act, go) {
+  const row = body.querySelector(`[data-ask="${act}"]`);
+  const [bin, yes, no] = row.children;
+  const open = (on) => {
+    bin.hidden = on;
+    yes.hidden = no.hidden = !on;
+  };
+  bin.addEventListener('click', () => open(true));
+  no.addEventListener('click', () => open(false));
+  yes.addEventListener('click', go);
+}

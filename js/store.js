@@ -1,7 +1,7 @@
 // IndexedDB persistence. Everything stays on the device: PDF bytes, covers, reading position, annotations.
 //
 // stores
-//   books  { id, title, author, pages, aspect, size, fileName, addedAt, openedAt, spread (leaves on the left), from, cut (leaves.js), bookmarks[], look{}, outline?,
+//   books  { id, title, author, pages, aspect, size, fileName, addedAt, openedAt, spread (leaves on the left), from, cut (leaves.js), bookmarks[], flagNames?, flagColors?, notes[]? (notes.js), look{}, outline?,
 //            shelf?, shelfName? (one of your shelves), order? (your own order) }
 //   files  { id, blob, src?, srcName?, map? } — the PDF; for a book made here (textbook.js) also the text or EPUB it was made
 //            from, and where each line of it went

@@ -68,6 +68,7 @@
   <div class="tray-more">
     <button type="button" class="ib" id="rb-undo" data-i="undo" data-n="Undo" disabled></button>
     <button type="button" class="ib" id="rb-redo" data-i="redo" data-n="Redo" hidden></button>
+    <button type="button" class="ib" id="rb-note" data-i="note" data-n="Sticky note" aria-pressed="false"></button>
     <button type="button" class="ib" id="rb-mag" data-i="glass" data-n="Reading glass" aria-pressed="false"></button>
   </div>
 </nav>
@@ -106,10 +107,17 @@
   <button type="button" class="ib" data-act="copy" data-i="copy" data-n="Copy"></button>
   <button type="button" class="ib" data-mark="yellow"><i class="dot"></i></button>
   <button type="button" class="ib" data-mark="pink"><i class="dot"></i></button>
+  <button type="button" class="ib" data-act="note" data-i="note" data-n="Stick a note to it"></button>
   <button type="button" class="ib" data-act="find" data-i="loupe" data-n="Find in this book"></button>
 </div>
 
 <div class="pop" id="ink-pop" aria-label="Tool" hidden></div>
+
+<div class="pop" id="note-pop" role="group" aria-label="Sticky note" hidden>
+  <p id="note-quote" hidden></p>
+  <textarea id="note-text" rows="5" aria-label="Your note" placeholder="Write a note"></textarea>
+  <div id="note-foot"></div>
+</div>
 
 <aside id="panel" hidden>
   <div class="panel-head"><h2 id="panel-name"></h2><div id="panel-tools"></div><button type="button" class="ib" id="panel-close" data-i="close" data-n="Close"></button></div>

@@ -108,6 +108,7 @@ export class Gestures {
     clearTimeout(this.holdT);
     if (this.pointers.size === 2) {
       // pinch: abandon whatever the first finger started
+      if (this.gesture && this.gesture.mode === 'note') this.dropNote(this.gesture, true);
       if (this.gesture && this.gesture.mode === 'pick') this.offerPicked();
       if (this.drawing && this.drawing.mode === 'follow') this.followEnd(false);
       if (this.gesture && this.gesture.mode === 'catch') this.brakeAll(false);
@@ -145,6 +146,8 @@ export class Gestures {
       if (this.zoomed) this.app.ui.hidePicked(); // (moving about, you keep it: a tap lets go)
       else this.dropPicked();
     }
+
+    if (this.takeNote(e.clientX, e.clientY, e.pointerType)) return;
 
     const drawing = this.tool && (e.pointerType !== 'touch' || !this.app.penSeen);
     if (drawing) {
@@ -276,6 +279,10 @@ export class Gestures {
       this.dragPicked(g, e.clientX, e.clientY);
       return;
     }
+    if (g.mode === 'note') {
+      this.dragNote(g, p);
+      return;
+    }
     if (g.mode === 'catch' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 8) {
       // a swipe on with the leaf's own turn queues the next one; pulled any other way, the leaf is caught
       const sx = e.clientX - p.x0;
@@ -351,6 +358,10 @@ export class Gestures {
     if (g && g.mode === 'pick') {
       this.gesture = null;
       this.offerPicked();
+      return;
+    }
+    if (g && g.mode === 'note') {
+      this.dropNote(g, e.type === 'pointercancel');
       return;
     }
     if (g && g.mode === 'slide') {
@@ -475,6 +486,13 @@ export class Gestures {
       this.app.canvas.style.cursor = 'pointer';
       return;
     }
+    const over = !this.tool && !this.placing && this.noteUnder(x, y);
+    this.app.canvas.title = over ? over.note.t : '';
+    if (over || this.placing) {
+      h.target = 0;
+      this.app.canvas.style.cursor = over ? 'pointer' : 'copy';
+      return;
+    }
     if (this.tool || this.flights.length || this.fan || this.zoomed) {
       h.target = 0;
     } else {
@@ -503,6 +521,7 @@ export class Gestures {
 
   wheel(e) {
     if (!this.active || this.phase !== 'reading') return;
+    this.app.ui.closeNote();
     if (e.ctrlKey || e.metaKey) {
       const z0 = this.zoomTarget;
       this.zoomAround(e.clientX, e.clientY, z0, this.zoomStep(Math.exp(-this.wheelZoom(e))), this.panTarget.clone());

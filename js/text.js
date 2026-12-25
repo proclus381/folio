@@ -10,6 +10,10 @@ import * as notes from './textstore.js';
 // ------------------------------------------------------------------ the way words are compared
 const LIKE = { ς: 'σ', v: 'u', j: 'i', ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ı: 'i' };
 const GONE = /[\p{M}\p{Sk}\p{Cf}\u00ad\u2010\u2011¬\-'’‘ʼʹ′`´"“”„«»]/u;
+// Chinese and Japanese are set without spaces: a line's end, or a gap a PDF leaves between two of these, parts no words.
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}\u3000-\u303f\u30fb\u30fc\uff00-\uffef]/u;
+/** Many PDFs call a character that is also a radical (人, 工, 一, 土, 水) by the radical's number, which looks the same but is no letter. */
+const letters = (s) => s.replace(/[\u2e9f\u2ef3\u2f00-\u2fd5]/g, (c) => c.normalize('NFKC'));
 const folded = new Map();
 /** One character as it is compared: '' for what doesn't count. */
 function foldChar(c) {
@@ -26,29 +30,32 @@ function foldChar(c) {
   return f;
 }
 
-// (Chinese runs on from line to line without a space)
-const LONG = /([\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60]) *\n *(?=[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60])/g;
-const HAN = /[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60]/;
 /** A text as it is compared, and for each of its characters where it came from: { f, at }. */
 export function fold(s) {
   let f = '';
   const at = [];
   let gap = true; // (no space at the start)
   let broken = false; // the last thing was a hyphen
+  let wide = false; // the last letter was Chinese or Japanese
   for (let i = 0; i < s.length; ) {
     const c = String.fromCodePoint(s.codePointAt(i));
-    if (c === '\n' && (broken || (HAN.test(s[i - 1] || '') && HAN.test(s[i + 1] || '')))) {
-      i += 1; // a word broken at the line's end goes on, and so does Chinese
+    if (c === '\n' && broken) {
+      i += 1; // a word broken at the line's end goes on
       continue;
     }
     const x = foldChar(c);
     if (x === ' ') {
-      if (!gap) {
+      if (!gap && !wide) {
         f += ' ';
         at.push(i);
       }
       gap = true;
     } else if (x) {
+      wide = WIDE.test(c);
+      if (wide && gap && f.endsWith(' ')) {
+        f = f.slice(0, -1);
+        at.pop();
+      }
       for (let k = 0; k < x.length; k++) at.push(i);
       f += x;
       gap = false;
@@ -60,8 +67,13 @@ export function fold(s) {
 }
 export const foldQuery = (q) => fold(q).f.trimEnd();
 
+const AFTER_WIDE = new RegExp(`(${WIDE.source})\\s*\\n\\s*`, 'gu');
+const BEFORE_WIDE = new RegExp(`\\s*\\n\\s*(?=${WIDE.source})`, 'gu');
+/** Lines run on: with a space between them, but none beside Chinese or Japanese. */
+const runOn = (s) => s.replace(AFTER_WIDE, '$1').replace(BEFORE_WIDE, '').replace(/\s*\n\s*/g, ' ');
+
 /** Text as it is copied: a word broken at a line's end whole again, the lines run on. */
-export const plain = (s) => s.replace(/(\p{L})[-\u2010\u00ad¬]\n(?=\p{Ll})/gu, '$1').replace(/\u00ad\n/g, '').replace(/[\u00ad\u2060]/g, '').replace(LONG, '$1').replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ').trim();
+export const plain = (s) => runOn(letters(s).replace(/(\p{L})[-\u2010\u00ad¬]\n(?=\p{Ll})/gu, '$1').replace(/\u00ad\n/g, '').replace(/[\u00ad\u2060]/g, '')).replace(/ {2,}/g, ' ').trim();
 
 // ------------------------------------------------------------------ a page's words
 let ruler = null;
@@ -125,7 +137,7 @@ export async function readPage(doc, n, place = 0) {
       xs.push(a);
       xe.push(b);
     }
-    str += s;
+    str += letters(s);
   };
   const close = () => {
     if (!L) return;
@@ -186,7 +198,7 @@ export async function readPage(doc, n, place = 0) {
         xs.push(ox + (x0 + r[i] * it.width) * sx);
         xe.push(ox + (x0 + r[i + 1] * it.width) * sx);
       }
-      str += it.str;
+      str += letters(it.str);
     } else add(it.str, ox + x0 * sx, ox + x1 * sx);
     if (it.hasEOL) close();
   }
@@ -299,8 +311,6 @@ function readColumns(items, styles, vp, place) {
 }
 
 const LETTER = /[\p{L}\p{M}\p{N}\p{Sk}'’ʼ\u00ad]/u;
-const ONE = /[\u3400-\u9fff\uf900-\ufaff\ud840-\udfff]/;
-let words = null; // (which Chinese signs make a word, where the browser knows)
 
 /** The letter at a spot of the page: { line, i } (i between a line's a and b), or null further from any line than `slack` line heights. */
 export function letterAt(t, u, v, slack = Infinity, keep = null) {
@@ -331,27 +341,46 @@ export function letterAt(t, u, v, slack = Infinity, keep = null) {
   return { line: best, i };
 }
 
+const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30fc]/u;
+const REACH = 60; // letters either way that are looked at to tell Chinese words apart
+let words = null;
+
 /** The word around letter i: [from, to), or null between words. */
 export function wordAt(t, i) {
   if (!LETTER.test(t.str[i] || '')) {
     if (i > 0 && LETTER.test(t.str[i - 1])) i--;
     else return null;
   }
+  if (HAN.test(t.str[i])) return hanWord(t.str, i);
+  const on = (c) => LETTER.test(c) && !HAN.test(c);
   let a = i;
   let b = i + 1;
-  while (a > 0 && LETTER.test(t.str[a - 1])) a--;
-  while (b < t.str.length && LETTER.test(t.str[b])) b++;
-  if (ONE.test(t.str[i]) && b - a > 1) {
-    // (Chinese has no spaces between its words)
-    const from = Math.max(a, i - 24);
-    try {
-      words ||= new Intl.Segmenter('zh', { granularity: 'word' });
-      for (const w of words.segment(t.str.slice(from, Math.min(b, i + 24)))) if (from + w.index <= i && from + w.index + w.segment.length > i) return [from + w.index, from + w.index + w.segment.length];
-    } catch {
-      return [i, i + String.fromCodePoint(t.str.codePointAt(i)).length];
-    }
-  }
+  while (a > 0 && on(t.str[a - 1])) a--;
+  while (b < t.str.length && on(t.str[b])) b++;
   return [a, b];
+}
+
+/** Chinese and Japanese run on without spaces: the browser's own dictionary knows the words (without one, a single character). */
+function hanWord(s, i) {
+  if (typeof Intl === 'undefined' || !Intl.Segmenter) return [i, i + 1];
+  // (a word may go on in the next line)
+  const on = (k) => HAN.test(s[k] || '') || (s[k] === '\n' && HAN.test(s[k - 1] || '') && HAN.test(s[k + 1] || ''));
+  let a = i;
+  let b = i + 1;
+  while (a > 0 && i - a < REACH && on(a - 1)) a--;
+  while (b < s.length && b - i < REACH && on(b)) b++;
+  while (s[a] === '\n') a++;
+  while (s[b - 1] === '\n') b--;
+  const at = [];
+  let run = '';
+  for (let k = a; k < b; k++)
+    if (s[k] !== '\n') {
+      at.push(k);
+      run += s[k];
+    }
+  words ||= new Intl.Segmenter('zh', { granularity: 'word' });
+  const w = words.segment(run).containing(at.indexOf(i));
+  return w ? [at[w.index], at[w.index + w.segment.length - 1] + 1] : [i, i + 1];
 }
 
 /** Where letters a … b stand: one box a line, { line, x0, x1, y0, y1, a, b }. */
@@ -389,7 +418,7 @@ export class BookText {
     const kept = await notes.getText(this.meta.id);
     if (this.over) return;
     if (kept && kept.length === this.meta.pages) {
-      this.pages = kept;
+      this.pages = kept.map((t) => t && letters(t));
       this.done = kept.length;
       this.tell();
       return;
@@ -485,9 +514,11 @@ export class BookText {
     const s = this.pages[hit.n - 1];
     let a = Math.max(0, hit.a - Math.round(room * 0.6));
     let b = Math.min(s.length, hit.b + room);
-    if (a > 0) while (a < hit.a && !/\s/.test(s[a - 1])) a++;
-    if (b < s.length) while (b > hit.b && !/\s/.test(s[b])) b--;
-    const run = (x, y) => s.slice(x, y).replace(/[-\u00ad¬]\n(?=\p{Ll})/gu, '').replace(/\u00ad\n|[\u00ad\u2060]/g, '').replace(LONG, '$1').replace(/\s+/g, ' ');
+    // (not in the middle of a word; between Chinese characters is as good as anywhere)
+    const part = (k) => !/\s/.test(s[k - 1]) && !/\s/.test(s[k]) && !WIDE.test(s[k - 1]) && !WIDE.test(s[k]);
+    if (a > 0) while (a < hit.a && part(a)) a++;
+    if (b < s.length) while (b > hit.b && part(b)) b--;
+    const run = (x, y) => runOn(s.slice(x, y).replace(/[-\u00ad¬]\n(?=\p{Ll})/gu, '').replace(/\u00ad\n|[\u00ad\u2060]/g, '')).replace(/\s+/g, ' ');
     return [run(a, hit.a).trimStart(), run(hit.a, hit.b), run(hit.b, b).trimEnd()];
   }
 

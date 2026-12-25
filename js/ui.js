@@ -1,6 +1,6 @@
 // The interface over the room: the bar, the tray under an open book, what opens from them, and messages. Its parts: light and room (ui-room.js), arranging and adding (ui-shelf.js), the tools (ui-ink.js), the
 // panel with every book, one book, a shelf or the settings (ui-panel.js), an open book's search, contents and notes
-// (ui-book.js), how a book made from a text is set (ui-type.js). Its pictures: ui-pictures.js.
+// (ui-book.js), its sticky notes and bookmarks (ui-notes.js), how a book made from a text is set (ui-type.js). Its pictures: ui-pictures.js.
 
 import { ICON, setIcon, nameIt } from './icons.js';
 import { clamp } from './anim.js';
@@ -11,10 +11,11 @@ import { ShelfUI } from './ui-shelf.js';
 import { InkUI } from './ui-ink.js';
 import { PanelUI } from './ui-panel.js';
 import { BookUI } from './ui-book.js';
+import { NotesUI } from './ui-notes.js';
 import { TypeUI } from './ui-type.js';
 
 // what opens from a button, and that button
-const POPS = { 'add-menu': 'add-btn', 'arrange-pop': 'sort-btn', 'light-pop': 'light-btn', goto: 'rb-pages', 'ink-pop': null };
+const POPS = { 'add-menu': 'add-btn', 'arrange-pop': 'sort-btn', 'light-pop': 'light-btn', goto: 'rb-pages', 'ink-pop': null, 'note-pop': null };
 
 export class UI {
   constructor(app) {
@@ -31,6 +32,7 @@ export class UI {
     this.initInk();
     this.initPanel();
     this.initBook();
+    this.initNotes();
   }
 
   bind() {
@@ -123,11 +125,13 @@ export class UI {
     const by = this.popped && this.popped.id === id ? this.popped.by : POPS[id];
     if ($(by)) $(by).setAttribute('aria-expanded', 'false');
     if (this.popped && this.popped.id === id) this.popped = null;
+    if (id === 'note-pop') this.noteShut();
   }
 
   /** Stand it by its button: under one in the bar, over one in the tray. (Once its content is there.) */
   placePop() {
     if (!this.popped) return;
+    if (this.popped.id === 'note-pop') return this.placeNote();
     const el = $(this.popped.id);
     const b = $(this.popped.by).getBoundingClientRect();
     const W = window.innerWidth;
@@ -367,7 +371,7 @@ export class UI {
   }
 }
 
-for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI]) {
+for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, NotesUI, TypeUI]) {
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;
   Object.defineProperties(UI.prototype, props);

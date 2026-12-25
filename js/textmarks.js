@@ -1,7 +1,8 @@
 // A book has been set anew (textbook.js): its marks go along. What was highlighted along the lines lies on the same words
-// again, wherever they are now; what was written by hand keeps its shape and stands beside the line it stood beside.
+// again, wherever they are now; what was written by hand keeps its shape and stands beside the line it stood beside, and so does a sticky note.
 
 import { MARKER_COLORS, TOOL_KIND } from './ink.js';
+import { noteBox } from './notes.js';
 import { boxes, readPage } from './text.js';
 import { alongLine, markHigh } from './words.js';
 
@@ -128,9 +129,9 @@ function wordsDown(p, s, x0, x1) {
 }
 
 /**
- * marks: Map(page → strokes); before, after: { doc, map }. → { marks: Map }
+ * marks: Map(page → strokes); notes: the sticky notes (notes.js); before, after: { doc, map }. → { marks: Map, notes }
  */
-export async function moveMarks(marks, before, after) {
+export async function moveMarks(marks, notes, before, after) {
   const olds = new Map();
   const news = new Map();
   const out = new Map();
@@ -156,6 +157,32 @@ export async function moveMarks(marks, before, after) {
       return hit;
     }
     return null;
+  };
+
+  /** Something of its own on page p ({ x0, x1, y0, y1 }): its middle was at cx, mid; it goes to x, y (points) on page m, which is q. */
+  const beside = async (p, g) => {
+    const mid = ((g.y0 + g.y1) / 2) * p.H;
+    const cx = ((g.x0 + g.x1) / 2) * p.W;
+    // the line it stands beside: of the nearest column, where a page has several
+    const away = (l) => (p.t.down ? Math.abs((l.x0 + l.x1) / 2 - cx) + Math.max(0, l.y - mid) : Math.abs(l.y - mid) + 3 * Math.max(0, colOf(p, l).x0 - cx, cx - colOf(p, l).x1));
+    const near = p.lines.reduce((b, l) => (l.b >= 0 && (!b || away(l) < away(b)) ? l : b), null);
+    const to = near && lineAt(near.b, near.l);
+    const m = to ? to.n : Math.min(after.map.lines.length, p.n);
+    const q = await look(news, after, m);
+    let x = (cx / p.W) * q.W;
+    let y = (mid / p.H) * q.H;
+    if (to && q.t.down) x = (to.x0 + to.x1) / 2 + (p.t.down ? cx - (near.x0 + near.x1) / 2 : 0);
+    else if (to) {
+      y = to.y + (p.t.down ? 0 : mid - near.y);
+      if (!p.t.down) {
+        const [P, Q] = [colOf(p, near), colOf(q, to)];
+        x = cx < P.x0 ? Q.x0 + cx - P.x0 : cx > P.x1 ? Q.x1 + cx - P.x1 : Q.x0 + ((cx - P.x0) / (P.x1 - P.x0 || 1)) * (Q.x1 - Q.x0);
+      }
+    }
+    // (on the page, all of it)
+    const hw = ((g.x1 - g.x0) / 2) * p.W;
+    const hh = ((g.y1 - g.y0) / 2) * p.H;
+    return { m, q, cx, mid, x: Math.max(hw + 3, Math.min(q.W - hw - 3, x)), y: Math.max(hh + 3, Math.min(q.H - hh - 3, y)) };
   };
 
   for (const [n, list] of [...marks].sort((a, b) => a[0] - b[0])) {
@@ -210,32 +237,9 @@ export async function moveMarks(marks, before, after) {
         }
       }
     }
-    if (!free.length) continue;
     // by hand: what belongs together moves together
     for (const g of notesOn(free, p.W / p.H)) {
-      const mid = ((g.y0 + g.y1) / 2) * p.H;
-      const cx = ((g.x0 + g.x1) / 2) * p.W;
-      // the line it stands beside: of the nearest column, where a page has several
-      const away = (l) => (p.t.down ? Math.abs((l.x0 + l.x1) / 2 - cx) + Math.max(0, l.y - mid) : Math.abs(l.y - mid) + 3 * Math.max(0, colOf(p, l).x0 - cx, cx - colOf(p, l).x1));
-      const near = p.lines.reduce((b, l) => (l.b >= 0 && (!b || away(l) < away(b)) ? l : b), null);
-      const to = near && lineAt(near.b, near.l);
-      const m = to ? to.n : Math.min(after.map.lines.length, n);
-      const q = await look(news, after, m);
-      let x = (cx / p.W) * q.W;
-      let y = (mid / p.H) * q.H;
-      if (to && q.t.down) x = (to.x0 + to.x1) / 2 + (p.t.down ? cx - (near.x0 + near.x1) / 2 : 0);
-      else if (to) {
-        y = to.y + (p.t.down ? 0 : mid - near.y);
-        if (!p.t.down) {
-          const [P, Q] = [colOf(p, near), colOf(q, to)];
-          x = cx < P.x0 ? Q.x0 + cx - P.x0 : cx > P.x1 ? Q.x1 + cx - P.x1 : Q.x0 + ((cx - P.x0) / (P.x1 - P.x0 || 1)) * (Q.x1 - Q.x0);
-        }
-      }
-      // (on the page, all of it)
-      const hw = ((g.x1 - g.x0) / 2) * p.W;
-      const hh = ((g.y1 - g.y0) / 2) * p.H;
-      x = Math.max(hw + 3, Math.min(q.W - hw - 3, x));
-      y = Math.max(hh + 3, Math.min(q.H - hh - 3, y));
+      const { m, q, x, y, cx, mid } = await beside(p, g);
       put(m, g.strokes.map((s) => ({
         ...s,
         w: (s.w * p.W) / q.W,
@@ -243,7 +247,13 @@ export async function moveMarks(marks, before, after) {
       })));
     }
   }
-  return { marks: out };
+  const stuck = [];
+  for (const note of notes) {
+    const p = await look(olds, before, note.page);
+    const { m, q, x, y } = await beside(p, noteBox(note, p.W / p.H));
+    stuck.push({ ...note, page: m, u: +(x / q.W).toFixed(4), v: +(y / q.H).toFixed(4) });
+  }
+  return { marks: out, notes: stuck };
 }
 
 // ------------------------------------------------------------------ a page's marks, sorted into notes

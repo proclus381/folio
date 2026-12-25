@@ -8,6 +8,8 @@ import { strokePolygons, strokeLook } from './ink.js';
 import { fromFor, startOf } from './leaves.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
+import { noteBox, noteColor } from './notes.js';
+import { loadPdf } from './pdfcrypt.js';
 import { coverOf, isText, newChoice, printOf, saidOf, typeset } from './textbook.js';
 
 function newId() {
@@ -259,15 +261,41 @@ function boxToPdf(u, v, page, boxAspect) {
   return { X, Y, boxW: vw / fw };
 }
 
+/** A sticky note as a PDF knows them: a comment any reader opens, at its place on the page. */
+function pinNote(lib, pdf, note, boxAspect) {
+  const { PDFHexString, PDFString } = lib;
+  if (note.page < 1 || note.page > pdf.getPageCount()) return false;
+  const page = pdf.getPage(note.page - 1);
+  const b = noteBox(note, boxAspect);
+  const p = boxToPdf(b.x0, b.y0, page, boxAspect);
+  const q = boxToPdf(b.x1, b.y1, page, boxAspect);
+  const at = new Date(note.at || Date.now());
+  const annot = pdf.context.obj({
+    Type: 'Annot',
+    Subtype: 'Text',
+    Name: 'Note',
+    Rect: [Math.min(p.X, q.X), Math.min(p.Y, q.Y), Math.max(p.X, q.X), Math.max(p.Y, q.Y)],
+    Contents: PDFHexString.fromText(note.q ? `${note.t}\n\n“${note.q}”` : note.t),
+    NM: PDFHexString.fromText(note.id),
+    M: PDFString.fromDate(at),
+    CreationDate: PDFString.fromDate(at),
+    C: noteColor(note.c).rgb.map((x) => x / 255),
+    F: 28, // (printed; neither grows nor turns with the page)
+  });
+  page.node.addAnnot(pdf.context.register(annot));
+  return true;
+}
+
 export async function exportAnnotated(meta) {
-  const { PDFDocument, PDFName, ReadingDirection, rgb, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const lib = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const { PDFName, ReadingDirection, rgb, BlendMode } = lib;
   const blob = await store.getFile(meta.id);
   if (!blob) throw new Error('The PDF file is missing.');
   const bytes = await blob.arrayBuffer();
   const marks = await store.getMarks(meta.id);
   const d = bookDims(meta.pages, meta.aspect);
   const boxAspect = d.Wp / d.Hp;
-  const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  const pdf = await loadPdf(lib, bytes);
   let count = 0;
   for (const [pageNum, strokes] of marks) {
     if (pageNum < 1 || pageNum > pdf.getPageCount()) continue;
@@ -305,6 +333,8 @@ export async function exportAnnotated(meta) {
       count++;
     }
   }
+  const notes = (meta.notes || []).filter((n) => n.t);
+  for (const n of notes) if (pinNote(lib, pdf, n, boxAspect)) count++;
   if (meta.rtl) {
     // (here its last page lies first, as in the hand; elsewhere it's read from page 1)
     const all = pdf.getPages();
