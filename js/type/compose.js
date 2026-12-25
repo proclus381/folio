@@ -12,7 +12,7 @@ import { nice } from './txt.js';
 import { longS, typed, unquoted, greekNumber, calmed, letterNumber, lowQuotes } from './letters.js';
 import { breakLines, fill, FORCED, NEVER } from './lines.js';
 import { Pdf } from './pdf.js';
-import { RTL } from './rtl.js';
+import { RTL, fromRight, inLine, mostlyRtl, turnedRound } from './rtl.js';
 import { bar, ornament, rule } from './ornaments.js';
 
 const MM = 72 / 25.4;
@@ -26,6 +26,25 @@ const SHORT = /^(?:[(\[„“‘"»«]*)(?:\p{L}|[IVXLCDM]+|Mr|Mrs|Dr|St|Prof|Re
 
 const plainOf = (runs) => runs.map((r) => (r.n ? '' : r.t)).join('').replace(/\s+/g, ' ').trim();
 export { plainOf };
+
+/** What the letters of these runs say. */
+const saidIn = (runs) => runs.map((r) => r.t || '').join('');
+
+/** Is a text written from right to left (most of its letters, as far as one need look)? */
+function mostly(story) {
+  let all = 0;
+  let these = 0;
+  for (const b of story.blocks) {
+    if (!b.runs) continue;
+    for (const c of plainOf(b.runs)) {
+      if (!/\p{L}/u.test(c)) continue;
+      all++;
+      if (RTL.test(c)) these++;
+    }
+    if (all > 20000) break;
+  }
+  return these > 0.5 * all;
+}
 
 /** Numbers as a book counts its front matter. */
 export function roman(n, big = false) {
@@ -51,6 +70,7 @@ export class Book {
     this.type = type;
     this.hyphens = hyphens;
     this.tongue = (story.lang || 'en').split('-')[0];
+    this.rtl = mostly(story);
     const S = (this.S = look.size);
     this.L = S * look.lead;
     this.W = look.page[0] * MM;
@@ -168,11 +188,17 @@ export class Book {
     pdf.ink(this.look.ink);
   }
 
+  /** Are the lines of this text read from the right? (in an Arabic book also where many foreign names stand in it) */
+  fromRight(text) {
+    return mostlyRtl(text) || (this.rtl && fromRight(text));
+  }
+
   // ---------------------------------------------------------------- words into items
   /** The runs of a paragraph as items for the line breaker. size: em (points), used for nothing but notes' marks. */
   items(runs, { lead = 0, justify = true, hyph = true } = {}) {
     const { type, look } = this;
     const out = [];
+    out.rtl = this.fromRight(saidIn(runs));
     const sp = look.space;
     let at = 0;
     let spaceNext = false;
@@ -395,7 +421,7 @@ export class Book {
     if (b.k === 'p' && b.runs) {
       const t = plainOf(b.runs);
       // (a paragraph of Hebrew or Arabic ends its lines at the left)
-      if (RTL.test(t) && (t.match(/[\u0590-\u08ff]/g) || []).length > 0.6 * (t.match(/\p{L}/gu) || []).length) Object.assign(m, { end: true, justify: false, hyph: false, first: 0 });
+      if (this.fromRight(t)) Object.assign(m, { end: true, justify: false, hyph: false, first: 0 });
     }
     if (b.align === 'center') {
       m.center = true;
@@ -671,6 +697,7 @@ export class Book {
   /** Letter-spaced lines: words measured as they'll stand. */
   tracked(runs, size, width, track = 0, center = true) {
     const { type } = this;
+    const rtl = this.fromRight(saidIn(runs));
     const words = [];
     for (const r of runs) {
       if (r.n && this.mute(r.n)) continue;
@@ -727,7 +754,7 @@ export class Book {
         } else lo = mid;
       }
     }
-    return ls.map((l) => ({ words: l.words, w: l.w, size, track, gap, center, len: all }));
+    return ls.map((l) => ({ words: l.words, w: l.w, size, track, gap, center, len: all, rtl }));
   }
 
   /** A table: columns as wide as what is in them, small type, a rule above and below. */
@@ -1013,7 +1040,7 @@ export class Book {
   /** One line of items, justified or not, from x on. note(id): its number on this page. */
   putLine(pdf, { items, ln, size, len, x, y, justify, last, center, end, note }) {
     const { type, look } = this;
-    const parts = []; // { shape, sp }
+    let parts = []; // { shape, sp }
     const under = [];
     let rtl = false;
     let rise = 0;
@@ -1057,10 +1084,11 @@ export class Book {
           to = items[q].to;
         }
         const broken = q + 1 === b && stop.h;
-        const sh = type.shape(it.t.slice(it.from, to) + (broken && !look.noHyphen ? '-' : ''), it.style);
+        const t = it.t.slice(it.from, to) + (broken && !look.noHyphen ? '-' : '');
+        const sh = type.shape(t, it.style);
         const far = RTL.test(it.t);
         rtl ||= far;
-        parts.push({ rtl: far, bare: !/\p{L}/u.test(it.t), sh, w: sh.w, u: look.under && it.style & (I | B), cap: look.touch && !it.from && /^\p{Lu}/u.test(it.t) });
+        parts.push({ t, s: it.style, rtl: far, bare: !/\p{L}/u.test(it.t), sh, w: sh.w, u: look.under && it.style & (I | B), cap: look.touch && !it.from && /^\p{Lu}/u.test(it.t) });
         T += sh.w;
         if (broken) break;
       }
@@ -1072,7 +1100,11 @@ export class Book {
       Z -= p.z;
     }
     // (words read from the right stand from right to left, also several of them in a line)
-    if (rtl) {
+    if (items.rtl) {
+      T = 0;
+      parts = this.fromTheRight(parts);
+      for (const p of parts) if (p.sp === undefined) T += p.w;
+    } else if (rtl) {
       for (let q = 0; q < parts.length; q++) {
         if (!parts[q].rtl) continue;
         let e = q;
@@ -1183,6 +1215,21 @@ export class Book {
     return [x0, X];
   }
 
+  /** Words and spaces of a line read from the right, put as they stand from left to right. */
+  fromTheRight(parts, track = 0) {
+    return inLine(parts).map(({ p, t, turned }) => {
+      if (t === undefined || (t === p.t && !turned)) return p;
+      const { set, says } = turned ? turnedRound(t) : { set: t };
+      let sh = this.type.shape(set, p.s, track);
+      if (says) {
+        // (what is read there is still the sign that was written)
+        let k = 0;
+        sh = { ...sh, runs: sh.runs.map((r) => ({ ...r, t: r.t.map(() => says[k++] || '') })) };
+      }
+      return { ...p, t, sh, w: sh.w };
+    });
+  }
+
   /** A speaker's name, from x on; it must be done where his words begin (left). '—': somebody else, nobody says who. */
   putWho(pdf, who, x, left, y) {
     const { S, look } = this;
@@ -1203,10 +1250,15 @@ export class Book {
     if (!l) return [x, x]; // (nothing to say: a name that is only blanks)
     let X = at === 'c' ? x - (l.w * l.size) / 2 : at === 'r' ? x - l.w * l.size : x;
     const x0 = X;
-    for (const w of l.words) {
-      const sh = w.note ? this.type.shape(this.numeral(note ? note(w.note) : 1), SUP | LNUM) : this.type.shape(w.t, w.s, l.track);
+    let words = l.words.map((w) => ({ ...w, sp: undefined, sh: w.note ? this.type.shape(this.numeral(note ? note(w.note) : 1), SUP | LNUM) : this.type.shape(w.t, w.s, l.track), after: w.sp ? l.gap : w.cut !== undefined ? 0 : l.track }));
+    if (l.rtl) {
+      // (what comes after a word stands on its left)
+      const parts = words.flatMap((w, k) => (k < words.length - 1 ? [w, { sp: w.after }] : [w]));
+      words = this.fromTheRight(parts, l.track).map((p) => (p.sp !== undefined ? { sh: { runs: [] }, w: p.sp, after: 0 } : { ...p, after: 0 }));
+    }
+    for (const { sh, ...w } of words) {
       for (const r of sh.runs) pdf.run(r.face, r.size * l.size, X, y - r.rise * l.size, r.face.alt.size ? r.g.map((g) => (r.face.alt.has(g) ? r.face.alt.get(g)[Math.floor((this.chance() + 1) * 0.49999 * r.face.alt.get(g).length)] : g)) : r.g, r.x.map((v) => v * l.size), r.t);
-      X += (w.w + (w.sp ? l.gap : w.cut !== undefined ? 0 : l.track)) * l.size;
+      X += (w.w + w.after) * l.size;
     }
     return [x0, X];
   }

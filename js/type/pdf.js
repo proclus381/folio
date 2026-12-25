@@ -134,9 +134,10 @@ export class Pdf {
     const key = g + ' ' + (says || '');
     let c = e.codes.get(key);
     if (c === undefined) {
-      c = e.used.has(g) ? face.adv.length + (e.more = (e.more || 0) + 1) : g;
+      c = g < 0 || e.used.has(g) ? face.adv.length + (e.more = (e.more || 0) + 1) : g;
       e.codes.set(key, c);
-      e.used.set(c, { g, says: says || '\u2060' }); // (nothing: a mark that copying passes over)
+      // (nothing: a mark that copying passes over; no sort: a space without a width)
+      e.used.set(c, g < 0 ? { g: face.map.get(32), says, thin: true } : { g, says: says || '\u2060' });
     }
     return c;
   }
@@ -176,7 +177,7 @@ export class Pdf {
         pos += (-a / 1000) * k;
       }
       s += hex4(this.code(e, face, g[i], t[i]));
-      pos += (face.adv[g[i]] / face.upem) * k;
+      if (g[i] >= 0) pos += (face.adv[g[i]] / face.upem) * k;
     }
     ops.push(s + '>] TJ');
   }
@@ -286,7 +287,7 @@ export class Pdf {
       for (let i = 0; i < gs.length; ) {
         let j = i;
         while (j + 1 < gs.length && gs[j + 1] === gs[j] + 1) j++;
-        W += `${gs[i]} [${gs.slice(i, j + 1).map((c) => Math.round(f.adv[e.used.get(c).g] * k * 10) / 10).join(' ')}] `;
+        W += `${gs[i]} [${gs.slice(i, j + 1).map((c) => (e.used.get(c).thin ? 0 : Math.round(f.adv[e.used.get(c).g] * k * 10) / 10)).join(' ')}] `;
         i = j + 1;
       }
       let map = '/Identity';

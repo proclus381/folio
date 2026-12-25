@@ -192,12 +192,20 @@ export class Case {
       prev = g;
     };
     if (RTL.test(text)) {
-      // (what is read there is the piece as it was written: its first sign says all of it)
-      seen(text.normalize('NFC')).forEach((u, k) => {
+      // (each sign says its own letters; who reads them there puts them in order, as in any Arabic PDF. They join: never spaced)
+      for (const u of seen(text.normalize('NFC'))) {
+        if (!u.c) {
+          if (run && run.face.map.has(32)) {
+            run.g.push(-1);
+            run.x.push(w);
+            run.t.push(u.says);
+          }
+          continue;
+        }
         const cp = u.c.codePointAt(0);
         const f = this.faceFor(cp, style) || this.faceFor(0x25a1, style);
-        if (f) put(f, f.map.get(f.map.has(cp) ? cp : 0x25a1), 1, 0, k ? '' : text);
-      });
+        if (f) put(f, f.map.get(f.map.has(cp) ? cp : 0x25a1), 1, 0, u.says, -track);
+      }
       return { runs, w };
     }
     const said = Array.from(text.normalize('NFC'));
