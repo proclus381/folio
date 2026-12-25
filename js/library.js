@@ -8,6 +8,7 @@ import { strokePolygons, strokeLook } from './ink.js';
 import { fromFor, startOf } from './leaves.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
+import { loadPdf } from './pdfcrypt.js';
 import { coverOf, isText, newChoice, printOf, saidOf, typeset } from './textbook.js';
 
 function newId() {
@@ -260,14 +261,15 @@ function boxToPdf(u, v, page, boxAspect) {
 }
 
 export async function exportAnnotated(meta) {
-  const { PDFDocument, PDFName, ReadingDirection, rgb, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const lib = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const { PDFName, ReadingDirection, rgb, BlendMode } = lib;
   const blob = await store.getFile(meta.id);
   if (!blob) throw new Error('The PDF file is missing.');
   const bytes = await blob.arrayBuffer();
   const marks = await store.getMarks(meta.id);
   const d = bookDims(meta.pages, meta.aspect);
   const boxAspect = d.Wp / d.Hp;
-  const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  const pdf = await loadPdf(lib, bytes);
   let count = 0;
   for (const [pageNum, strokes] of marks) {
     if (pageNum < 1 || pageNum > pdf.getPageCount()) continue;
