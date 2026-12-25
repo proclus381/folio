@@ -25,6 +25,7 @@ import { PaperMaps } from './papermaps.js';
 import { resetBook } from './textbook.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
 import { clamp, lerp } from './anim.js';
+import { keepLang, tr } from './lang.js';
 
 const DEG = Math.PI / 180;
 const FOV = 18;
@@ -659,9 +660,16 @@ class App {
     this.reader.saveNow();
   }
 
+  /** The interface in another language: everything is saved, and the app starts again in it (lang.js). */
+  setLang(k) {
+    if (this.importing || this.backing) return this.ui.toast(tr('One moment: your books are still coming in'), 3000);
+    this.saveNow();
+    if (keepLang(k)) location.reload();
+  }
+
   // ---------------------------------------------------------------- your shelves
   createShelf(name) {
-    const s = { id: newShelfId(), name: (name || '').trim().slice(0, 40) || 'New shelf' };
+    const s = { id: newShelfId(), name: (name || '').trim().slice(0, 40) || tr('New shelf') };
     this.shelves.push(s);
     saveShelves(this.shelves);
     this.relayout(null, true);
@@ -931,12 +939,12 @@ class App {
 
   async exportBook(meta) {
     try {
-      this.ui.toast('Exporting…', 6000);
+      this.ui.toast(tr('Exporting…'), 6000);
       const { blob, name, count } = await exportAnnotated(meta);
-      if (await this.giveFile(new File([blob], name, { type: 'application/pdf' }), meta.title)) this.ui.toast(count ? `Exported with ${count} mark${count === 1 ? '' : 's'}` : 'Exported');
+      if (await this.giveFile(new File([blob], name, { type: 'application/pdf' }), meta.title)) this.ui.toast(tr(!count ? 'Exported' : count === 1 ? 'Exported with {0} mark' : 'Exported with {0} marks', count));
     } catch (err) {
       console.error(err);
-      this.ui.toast('Export failed: ' + (err.message || err));
+      this.ui.toast(tr('Export failed: {0}', tr(String(err.message || err))));
     }
   }
 
@@ -969,12 +977,12 @@ class App {
     this.backing = true;
     try {
       this.saveNow();
-      const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || 'Backup', 60000, (i + 0.5) / n));
+      const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || tr('Backup'), 60000, (i + 0.5) / n));
       this.ui.hideToast();
-      if (await this.giveFile(file, 'Folio')) this.ui.toast(`${this.metas.length} ${this.metas.length === 1 ? 'book' : 'books'} saved`, 3000);
+      if (await this.giveFile(file, 'Folio')) this.ui.toast(tr(this.metas.length === 1 ? '{0} book saved' : '{0} books saved', this.metas.length), 3000);
     } catch (err) {
       console.error('backup', err);
-      this.ui.toast('The backup failed: ' + (err.message || err), 7000);
+      this.ui.toast(tr('The backup failed: {0}', tr(String(err.message || err))), 7000);
     } finally {
       this.backing = false;
     }
@@ -984,7 +992,7 @@ class App {
   bringBack(file) {
     return this.queueImport(1, async () => {
       const back = await openBackup(file);
-      if (!back) return this.ui.toast('That is not a Folio backup', 5000);
+      if (!back) return this.ui.toast(tr('That is not a Folio backup'), 5000);
       this.saveNow();
       const res = await restoreBackup(back, this.metas, (i, n, title) => this.ui.toast(title, 60000, (i + 0.5) / n));
       if (res.settings) {
@@ -992,10 +1000,10 @@ class App {
         return;
       }
       this.shelves = loadShelves();
-      const parts = [`${res.added.length} added`];
-      if (res.joined) parts.push(`${res.joined} already here`);
-      if (res.lost.length) parts.push(`missing: ${res.lost.slice(0, 2).join(', ')}${res.lost.length > 2 ? ` and ${res.lost.length - 2} more` : ''}`);
-      this.ui.toast(parts.join(', '), res.lost.length ? 9000 : 3000);
+      const parts = [tr('{0} added', res.added.length)];
+      if (res.joined) parts.push(tr('{0} already here', res.joined));
+      if (res.lost.length) parts.push(tr('missing: {0}', some(res.lost)));
+      this.ui.toast(parts.join(tr(', ')), res.lost.length ? 9000 : 3000);
       if (this.reader.isOpen) {
         this.metas = await store.listBooks().then((all) => all.map((m) => this.metas.find((x) => x.id === m.id) || m)); // (the open book stays the same object)
         this.libraryDirty = true;
@@ -1029,13 +1037,13 @@ class App {
   async takeFolder(files, pathOf) {
     let groups = folderShelves(files, pathOf);
     if (!groups.length) {
-      this.ui.toast('No books in that folder', 2600);
+      this.ui.toast(tr('No books in that folder'), 2600);
       return;
     }
     // without folder paths (an older iPad) the files still make one new shelf; loose files dropped beside
     // folders are added the ordinary way
     const loose = groups.find((g) => !g.name);
-    if (loose && groups.length === 1) loose.name = 'New shelf';
+    if (loose && groups.length === 1) loose.name = tr('New shelf');
     else if (loose) groups = groups.filter((g) => g !== loose);
     const total = groups.reduce((n, g) => n + g.files.length, 0);
     const reading = this.reader.isOpen;
@@ -1049,7 +1057,7 @@ class App {
         this.ui.setSortLabel(this.arrangeLabel());
       }
       for (const g of groups) {
-        const name = g.name.trim().slice(0, 40) || 'New shelf';
+        const name = g.name.trim().slice(0, 40) || tr('New shelf');
         let s = this.shelves.find((x) => x.name.toLowerCase() === name.toLowerCase());
         if (!s) {
           s = { id: newShelfId(), name };
@@ -1097,12 +1105,12 @@ class App {
       }
       // the summary
       const said = [];
-      const shelfNames = report.shelves.map((x) => `“${x.name}”`).join(', ');
+      const shelfNames = report.shelves.map((x) => `“${x.name}”`).join(tr(', '));
       if (report.added || report.moved) {
         const n = report.added + report.moved;
         const secs = new Set(this.metas.filter((m) => report.shelves.some((x) => x.id === m.shelf) && m.section).map((m) => m.shelf + '|' + m.section)).size;
-        said.push(`${n} added to ${shelfNames}${secs ? ` in ${secs} section${secs === 1 ? '' : 's'}` : ''}`);
-      } else said.push(`Nothing new for ${shelfNames}`);
+        said.push(tr(!secs ? '{0} added to {1}' : secs === 1 ? '{0} added to {1} in {2} section' : '{0} added to {1} in {2} sections', n, shelfNames, secs));
+      } else said.push(tr('Nothing new for {0}', shelfNames));
       this.importDone({ skipped: report.skipped, failed: report.failed, said }, 4200);
       clearTimeout(this.importT);
       this.importT = 0;
@@ -1144,11 +1152,11 @@ class App {
     if (this.importing > 1) return;
     this.imported = null;
     const parts = t.said;
-    if (t.added) parts.push(`${t.added} added`);
-    if (t.skipped) parts.push(`${t.skipped} already here`);
+    if (t.added) parts.push(tr('{0} added', t.added));
+    if (t.skipped) parts.push(tr('{0} already here', t.skipped));
     const n = t.failed.length;
-    if (n) parts.push(`can’t read ${t.failed.slice(0, 2).join(', ')}${n > 2 ? ` and ${n - 2} more` : ''}`);
-    const msg = parts.join(', ') || 'Nothing new';
+    if (n) parts.push(tr('can’t read {0}', some(t.failed)));
+    const msg = parts.join(tr(', ')) || tr('Nothing new');
     this.ui.toast(msg[0].toUpperCase() + msg.slice(1), n ? 9000 : ms);
   }
 
@@ -1157,11 +1165,11 @@ class App {
    * are still to be done.
    */
   queueImport(count, job) {
-    if (this.importing) this.ui.toast(`${count} more to come`, 1600);
+    if (this.importing) this.ui.toast(tr('{0} more to come', count), 1600);
     this.importing = (this.importing || 0) + 1;
     this.imports = (this.imports || Promise.resolve()).then(job).catch((err) => {
       console.error('import', err);
-      this.ui.toast('Import failed: ' + (err.message || err), 6000);
+      this.ui.toast(tr('Import failed: {0}', tr(String(err.message || err))), 6000);
     }).finally(() => this.importing--);
     return this.imports;
   }
@@ -1666,11 +1674,14 @@ class App {
   }
 }
 
+/** Some names out of many: the first two, and how many more. */
+const some = (names) => (names.length > 2 ? tr('{0} and {1} more', names.slice(0, 2).join(tr(', ')), names.length - 2) : names.join(tr(', ')));
+
 const app = new App();
 window.folio = app;
 app.init().catch((err) => {
   console.error(err);
-  document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">Could not start: ${String(err.message || err)}</p>`);
+  document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">${tr('Could not start: {0}', String(err.message || err))}</p>`);
 });
 
 // Offline support. Service workers need a secure context (https:// or localhost); add ?dev to the URL

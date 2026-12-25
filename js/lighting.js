@@ -16,6 +16,7 @@ import { DAY, roomLight } from './roomlight.js';
 import { roomUniforms } from './room.js';
 import { Beams } from './beams.js';
 import { lightUniforms } from './bookmats.js';
+import { tr } from './lang.js';
 
 // ------------------------------------------------------------------ the lights on offer
 // settings: [min, max, default]. Only the candle has a timer; the rest switch on and off.
@@ -227,9 +228,9 @@ export class Lighting {
     if (s.id !== 'candle') return;
     const pages = Math.max(0, this.pagesRead - this.sittingStart);
     const L = LIGHTS.candle;
-    const pp = `${pages} page${pages === 1 ? '' : 's'}`;
-    const mins = `${Math.max(1, minutes)} min`;
-    this.app.ui.toast(`${reason === 'done' ? L.ended : L.out}: ${mins}, ${pp}`, reason === 'done' ? 4200 : 3000);
+    const pp = tr(pages === 1 ? '{0} page' : '{0} pages', pages);
+    const mins = tr('{0} min', Math.max(1, minutes));
+    this.app.ui.toast(tr('{0}: {1}, {2}', reason === 'done' ? L.ended : L.out, mins, pp), reason === 'done' ? 4200 : 3000);
     this.app.ui.syncLight(this);
   }
 

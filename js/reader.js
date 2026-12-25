@@ -26,6 +26,7 @@ import { View } from './reader-view.js';
 import { Words } from './words.js';
 import { Thumbs } from './thumbs.js';
 import { clamp, lerp, seg, easeInOutCubic, easeOutCubic, easeInOutSine, smoothDamp, smoothstep } from './anim.js';
+import { tr } from './lang.js';
 
 // (s) A book opens a few leaves short of your place, as a hand opens it; those last ones fall over after the cover.
 const OPEN = { lift: 0.42, travelAt: 0.3, travel: 1.15, coverAt: 0.45, cover: 1.0, gapAt: 0.15, gap: 1.0, short: 3 };
@@ -195,7 +196,7 @@ export class Reader {
     app.shelf.openGapWidth = this.computeGapWidth();
 
     this.ink = new InkLayer(this.meta.id, d.Wp / d.Hp, (page) => this.onInkChanged(page), () => app.invalidate());
-    this.ink.onLost = () => app.ui.toast('No room left: your last marks could not be saved', 6000);
+    this.ink.onLost = () => app.ui.toast(tr('No room left: your last marks could not be saved'), 6000);
     this.ink.load().then(() => this.refreshAllLeafTextures());
     this.placeLightFrame();
     this.measureView();
@@ -234,7 +235,7 @@ export class Reader {
       })
       .catch((err) => {
         console.error(err);
-        app.ui.toast(err.message || 'Could not open this PDF.');
+        app.ui.toast(tr(err.message || 'Could not open this PDF.'));
       });
 
     this.meta.openedAt = Date.now();
@@ -913,7 +914,7 @@ export class Reader {
         this.finger = null;
         this.jumpLanded = null;
         this.syncFinger();
-        this.app.ui.toast('Reading on from here', 1800);
+        this.app.ui.toast(tr('Reading on from here'), 1800);
       }
     }
     this.side = this.sideOf(this.s, this.side);

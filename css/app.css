@@ -660,6 +660,10 @@ input[type='range']::-moz-range-thumb {
   color: var(--text2);
   font-variant-numeric: tabular-nums;
 }
+#st-lang button {
+  flex: auto; /* (words, not signs: each as wide as its own) */
+  padding: 0 12px;
+}
 .seg [aria-checked='true'],
 .seg [aria-selected='true'] {
   background: var(--raised);
@@ -1757,6 +1761,11 @@ body[data-mode='reading'] #empty {
 
 /* ------------------------------------------------------------------ narrow, and still */
 @media (max-width: 640px) {
+  /* (a phone leaves a shelf's name three or four signs between the buttons) */
+  #bar-name {
+    padding: 0 4px;
+    font-size: 16px;
+  }
   #tray {
     left: 8px;
     right: 8px;
