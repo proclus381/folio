@@ -6,6 +6,46 @@ import { getThumbs, putThumb } from './textstore.js';
 
 const HIGH = 300; // px
 
+let encoder; // the worker (encode.js); null: there is none
+const asked = new Map();
+let asks = 0;
+
+/**
+ * A small canvas as a JPEG. In a worker: toBlob may have the page wait for the graphics chip, while a leaf is in the air.
+ * Whatever goes wrong there, the canvas is still here, and the page does it.
+ */
+async function toJpeg(canvas, quality) {
+  try {
+    if (encoder === undefined) {
+      encoder = null;
+      const w = new Worker(new URL('./encode.js', import.meta.url), { type: 'module' });
+      const answer = (n, blob) => {
+        const resolve = asked.get(n);
+        asked.delete(n);
+        if (resolve) resolve(blob);
+      };
+      w.onmessage = ({ data }) => answer(data.n, data.blob);
+      w.onerror = () => {
+        encoder = null;
+        for (const n of [...asked.keys()]) answer(n, null);
+      };
+      encoder = w;
+    }
+    if (encoder) {
+      const image = await createImageBitmap(canvas);
+      const blob = await new Promise((resolve) => {
+        const n = ++asks;
+        encoder.postMessage({ n, image, type: 'image/jpeg', quality }, [image]);
+        asked.set(n, resolve);
+      });
+      if (blob) return blob;
+    }
+  } catch {
+    /* (in the page, then) */
+  }
+  return canvasToBlob(canvas, 'image/jpeg', quality);
+}
+
 export class Thumbs {
   /** What there is already: Map(page → address of its picture). */
   thumbsOf() {
@@ -38,7 +78,7 @@ export class Thumbs {
     x.drawImage(canvas, 0, 0, small.width, small.height); // (at once: the large one is let go of)
     const all = await this.thumbsOf();
     if (this.visit !== visit || all.has(n)) return;
-    const blob = await canvasToBlob(small, 'image/jpeg', 0.8);
+    const blob = await toJpeg(small, 0.8);
     if (!blob || this.visit !== visit || all.has(n)) return;
     all.set(n, URL.createObjectURL(blob));
     putThumb(meta.id, n, blob);
