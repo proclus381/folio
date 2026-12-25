@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { clamp, hash01 } from './anim.js';
 import { luminance, hexToRgb, FONTS } from './textures.js';
+import { fromRight, inOnePiece } from './type/rtl.js';
 
 const TAU = Math.PI * 2;
 const FOIL = '#f00';
@@ -461,16 +462,16 @@ export function capitals(text) {
     .toUpperCase();
 }
 
-/** A title and what follows it: "Flatland: A Romance of Many Dimensions" → [Flatland, A Romance of Many Dimensions]. */
+/** A title and what follows it (an accent kept apart from its letter, as in a Mac's file names, goes back on it): "Flatland: A Romance of Many Dimensions" → [Flatland, A Romance of Many Dimensions]. */
 export function titleParts(title) {
-  const t = String(title || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || 'Untitled';
+  const t = String(title || '').normalize('NFC').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || 'Untitled';
   const m = t.match(/^(.{3,}?)(?:\s*[:;]\s+|\s+[–—-]\s+|\s+(?=[([]))(.{2,})$/);
   return m ? [m[1].trim(), m[2].replace(/^[([]\s*(.*?)\s*[)\]]$/, '$1').trim()] : [t, ''];
 }
 
 /** An author, from the whole name to the shortest a spine may have room for: the family name. */
 function names(author) {
-  const all = String(author || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  const all = String(author || '').normalize('NFC').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
   if (!all) return [];
   const people = all.split(/\s*(?:;|&| and | und )\s*/).filter(Boolean);
   const family = people.map((p) => (p.includes(',') ? p.split(',')[0] : p.replace(/\s+(jr|sr|i{1,3})\.?$/i, '').split(' ').pop()));
@@ -488,9 +489,11 @@ const FACE = {
 };
 // (type is measured and drawn at a hundred times its size in cm: a canvas rounds small sizes)
 const BIG = 100;
+/** The room between its letters (em); none where they belong together. */
+const track = (text, face) => (inOnePiece(text) ? 0 : FACE[face].track);
 function width(x, text, face, size) {
   x.font = FACE[face].font(BIG);
-  return ((x.measureText(text).width / BIG) + FACE[face].track * (Array.from(text).length - 1)) * size;
+  return ((x.measureText(text).width / BIG) + track(text, face) * (Array.from(text).length - 1)) * size;
 }
 /** Write at (px, py): the middle of the letters' height at py; align 0 left … 0.5 middle … 1 right. */
 function write(x, text, face, size, px, py, align = 0) {
@@ -502,15 +505,17 @@ function write(x, text, face, size, px, py, align = 0) {
   x.font = F.font(BIG);
   x.textAlign = 'left';
   x.textBaseline = 'alphabetic';
+  x.direction = fromRight(text) ? 'rtl' : 'ltr'; // (its stops and brackets go with it)
   // letter by letter where it is spaced (with the kerning of each pair)
   let at = 0;
   const cs = Array.from(text);
-  if (F.track < 0.03) x.fillText(text, 0, 0);
+  const space = track(text, face);
+  if (space < 0.03) x.fillText(text, 0, 0);
   else
     cs.forEach((c, i) => {
       x.fillText(c, at, 0);
       const pair = i < cs.length - 1 ? x.measureText(c + cs[i + 1]).width - x.measureText(cs[i + 1]).width : 0;
-      at += pair + F.track * BIG;
+      at += pair + space * BIG;
     });
   x.restore();
   return all;
@@ -625,7 +630,9 @@ export function spineArt(meta, look, arc, H, face, aniso, res = 66) {
       const w = width(x, caps, 'caps', tall);
       const wr = width(x, rest, 'italic', tall * 0.8);
       const next = w + tall * 0.7;
-      if (next + wr <= room) return { rows: [{ text: caps, face: 'caps', size: tall, y: 0, dx: 0 }, { text: rest, face: 'italic', size: tall * 0.8, y: 0, dx: next }], long: next + wr };
+      // (read from the right, it begins there)
+      const [at, then] = fromRight(main) ? [wr + tall * 0.7, 0] : [0, next];
+      if (next + wr <= room) return { rows: [{ text: caps, face: 'caps', size: tall, y: 0, dx: at }, { text: rest, face: 'italic', size: tall * 0.8, y: 0, dx: then }], long: next + wr };
       const s = tall * 0.86;
       if (flat > s * 2.5 && w * 0.86 <= room && width(x, rest, 'italic', s * 0.8) <= room) return out([{ text: caps, face: 'caps', size: s, y: -s * 0.57 }, { text: rest, face: 'italic', size: s * 0.8, y: s * 0.52 }]);
       for (const k of [1, 0.86, 0.74]) if (width(x, full, 'roman', text * k) <= room) return out([{ text: full, face: 'roman', size: text * k, y: 0 }]);

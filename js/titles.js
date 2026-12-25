@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothDamp, smoothstep } from './anim.js';
 import { SHELF_Z } from './shelf.js';
 import { roomLight } from './roomlight.js';
+import { fromRight, inOnePiece } from './type/rtl.js';
 
 const FACES = '"Folio Display", "Folio Serif", Georgia, serif';
 const STYLES = ['normal', 'italic'];
@@ -181,6 +182,8 @@ export class Titles {
     x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#fff';
     x.font = `${STYLES[k]} 400 ${em * res}px ${FACES}`;
+    x.textAlign = 'left';
+    x.direction = fromRight(t.set) ? 'rtl' : 'ltr';
     x.fillText(t.set, pad * res, UP * em * res);
     const tex = new THREE.CanvasTexture(c);
     tex.format = THREE.RedFormat;
@@ -194,7 +197,9 @@ export class Titles {
     const { em } = this;
     const letters = [...t.set];
     const n = letters.length;
-    const at = STYLES.map((style) => {
+    const at = STYLES.map((style, k) => {
+      // (letters that join don't begin where the ones before them end: pieces of one width)
+      if (inOnePiece(t.set)) return [...Array(n + 1).keys()].map((i) => (t.w[k] * i) / n);
       pen.font = `${style} 400 100px ${FACES}`;
       let s = '';
       return [0, ...letters.map((l) => (pen.measureText((s += l)).width * em) / 100)];

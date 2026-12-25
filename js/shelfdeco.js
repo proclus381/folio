@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { FONTS } from './textures.js';
+import { fromRight, inOnePiece } from './type/rtl.js';
 import { makeSkin } from './binding.js';
 import { pictureFrom } from './bookmats.js';
 
@@ -207,7 +208,7 @@ export function makeLabel(text, h, { strong = false } = {}) {
   const probe = canvas(8, 8).getContext('2d');
   const fs = Math.round(H * (strong ? 0.74 : 0.7));
   const font = `400 ${fs}px ${FONTS.caps}`;
-  const spacing = fs * 0.06;
+  const spacing = inOnePiece(t) ? 0 : fs * 0.06;
   probe.font = font;
   const tw = probe.measureText(t).width + spacing * t.length;
   const rim = H * FRAME;
@@ -228,6 +229,7 @@ export function makeLabel(text, h, { strong = false } = {}) {
   ctx.font = font;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
+  ctx.direction = fromRight(t) ? 'rtl' : 'ltr';
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${spacing.toFixed(1)}px`;
   ctx.fillText(t, W / 2 + spacing / 2, H * 0.5 + fs * 0.235);
   const tex = new THREE.CanvasTexture(c);
