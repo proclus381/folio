@@ -13,11 +13,20 @@
     "start": "electron .",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
-    "test": "node --test test/app.test.cjs"
+    "test": "node --test test/app.test.cjs",
+    "test:update": "node --test test/update.test.cjs"
   },
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
+    "js-yaml": "4.3.3",
     "playwright-core": "1.66.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "overrides": {
+    "semver@^7": "7.8.6",
+    "tar": "8.2.1"
   }
 }

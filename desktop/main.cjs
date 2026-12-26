@@ -8,6 +8,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 const { fileURLToPath } = require('node:url');
+const updates = require('./updates.cjs');
 
 // Everyone's library is stored under this origin. Changing it would leave every book behind.
 const ORIGIN = 'app://folio';
@@ -220,6 +221,12 @@ function createWindow() {
   w.loadURL(`${ORIGIN}/`);
 }
 
+// No spell checker anywhere (the updater has a session of its own): it would fetch dictionaries from Google.
+app.on('session-created', (s) => {
+  s.setSpellCheckerEnabled(false);
+  s.setSpellCheckerLanguages([]);
+});
+
 let quitting = false;
 app.on('before-quit', () => (quitting = true));
 
@@ -243,7 +250,7 @@ function makeMenu() {
     { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }] },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'Folio on GitHub', click: () => shell.openExternal('https://github.com/proclus381/folio') }] },
+    { role: 'help', submenu: [...updates.menu(() => win), { type: 'separator' }, { label: 'Folio on GitHub', click: () => shell.openExternal('https://github.com/proclus381/folio') }] },
   ]);
 }
 
@@ -267,12 +274,14 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     policy = makePolicy();
     protocol.handle('app', serve);
-    session.defaultSession.setSpellCheckerEnabled(false); // (it would fetch dictionaries from Google)
-    session.defaultSession.setSpellCheckerLanguages([]);
     const allowed = new Set(['persistent-storage', 'clipboard-sanitized-write', 'fullscreen']);
     session.defaultSession.setPermissionRequestHandler((_, what, answer) => answer(allowed.has(what)));
     session.defaultSession.setPermissionCheckHandler((_, what) => allowed.has(what));
     Menu.setApplicationMenu(makeMenu());
     createWindow();
+    updates.watch(
+      () => win,
+      (line) => win && win.ready && win.webContents.executeJavaScript(`folio.ui.toast(${JSON.stringify(line)}, 7000)`).catch(() => {}),
+    );
   });
 }
