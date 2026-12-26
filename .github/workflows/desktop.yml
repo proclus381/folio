@@ -59,6 +59,10 @@ jobs:
         env:
           FOLIO_APP: ${{ matrix.app }}
           FOLIO_SHOT: dist/${{ matrix.name }}.png
+      - name: Try an update
+        timeout-minutes: 12
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s '-screen 0 1400x1000x24' npm run test:update; else npm run test:update; fi
       - name: Try the installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -80,7 +84,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: folio-${{ matrix.name }}
-          path: desktop/dist/Folio-*
+          path: |
+            desktop/dist/Folio-*
+            desktop/dist/latest*.yml
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
@@ -102,10 +108,10 @@ jobs:
       - name: Draft the release
         run: |
           cd files
-          sha256sum Folio-* > SHA256SUMS.txt
+          sha256sum Folio-*.{exe,dmg,AppImage,deb} > SHA256SUMS.txt
           pre=()
           case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Folio ${GITHUB_REF_NAME#v}" "${pre[@]}" Folio-* SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Folio ${GITHUB_REF_NAME#v}" "${pre[@]}" Folio-* latest*.yml SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

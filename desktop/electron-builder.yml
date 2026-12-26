@@ -6,6 +6,7 @@ directories:
   buildResources: build
 files:
   - main.cjs
+  - updates.cjs
   - package.json
   - from: ..
     to: web
@@ -16,7 +17,8 @@ files:
 extraResources: # (outside the archive, where they can be read)
   - { from: ../LICENSE, to: LICENSE.txt }
   - { from: ../COPYRIGHT, to: COPYRIGHT.txt }
-publish: null # the release workflow uploads the files
+# where the app looks for new versions; the release workflow uploads the files
+publish: { provider: github, owner: proclus381, repo: folio }
 npmRebuild: false
 electronLanguages: [en, en-US] # (the app's own texts are English)
 electronFuses:
