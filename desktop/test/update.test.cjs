@@ -56,7 +56,7 @@ test('a new version takes the place of the old one', { timeout: 540000 }, async 
     fs.createReadStream(file, { start: +from, end: +to }).pipe(res);
   });
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
-  test.after(() => server.close());
+  test.after(() => (server.close(), server.closeAllConnections()));
 
   if (TELLS) {
     if (!MAC) execFileSync('dpkg-deb', ['-x', old, path.join(dir, 'deb')]);
@@ -81,10 +81,17 @@ test('a new version takes the place of the old one', { timeout: 540000 }, async 
   let app = await start(FOLIO);
   assert.equal(await versionOf(app.page), '0.0.1');
   await app.page.evaluate(async () => {
+    // (every line it says: one may soon take the place of another)
+    window.said = [];
+    const line = document.getElementById('toast');
+    new MutationObserver(() => said.push(line.textContent)).observe(line, { childList: true, characterData: true, subtree: true });
     localStorage.setItem('test-kept', 'yes');
     await folio.addFiles([new File(['One\n\n' + 'A line of the book. '.repeat(200)], 'kept.txt')]);
   });
-  await until('the update to be fetched', () => app.page.evaluate(() => /0\.0\.2 is ready/.test(document.getElementById('toast').textContent)));
+  await until('the update to be fetched', () => app.page.evaluate(() => said.some((x) => /0\.0\.2 is ready/.test(x)))).catch(async (err) => {
+    console.log('It said:', await app.page.evaluate(() => [...new Set(said)]));
+    throw err;
+  });
   await app.close();
 
   const installed = () => {

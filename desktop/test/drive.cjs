@@ -20,15 +20,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const flags = [`--user-data-dir=${path.join(dir, 'data')}`, `--remote-debugging-port=${PORT}`, '--enable-unsafe-swiftshader'];
 if (process.platform === 'linux' && (process.env.CI || process.getuid() === 0)) flags.push('--no-sandbox');
 const children = new Set();
+const GROUPS = process.platform !== 'win32'; // (an AppImage starts the app from a process of its own)
 /** app: { exe, first (what comes before its own flags), env } */
 function run(app, ...files) {
-  const child = spawn(app.exe, [...(app.first || []), ...flags, ...files], { stdio: 'inherit', env: { ...process.env, ...app.env } });
+  const child = spawn(app.exe, [...(app.first || []), ...flags, ...files], { stdio: 'inherit', detached: GROUPS, env: { ...process.env, ...app.env } });
   children.add(child);
   child.once('exit', () => children.delete(child));
   return child;
 }
 // (an app left running would keep the test from ending)
-test.after(() => children.forEach((c) => c.kill('SIGKILL')));
+test.after(() => children.forEach((c) => (GROUPS ? process.kill(-c.pid, 'SIGKILL') : c.kill('SIGKILL'))));
 
 async function until(what, ask, ms = 90000) {
   for (const end = Date.now() + ms; Date.now() < end; await wait(250)) {
