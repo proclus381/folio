@@ -13,6 +13,9 @@ files:
       - index.html
       - manifest.webmanifest
       - '{assets,css,fonts,icons,js,vendor}/**'
+extraResources: # (outside the archive, where they can be read)
+  - { from: ../LICENSE, to: LICENSE.txt }
+  - { from: ../COPYRIGHT, to: COPYRIGHT.txt }
 publish: null # the release workflow uploads the files
 npmRebuild: false
 electronLanguages: [en, en-US] # (the app's own texts are English)

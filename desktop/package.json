@@ -3,6 +3,7 @@
   "productName": "Folio",
   "version": "0.0.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "description": "A 3D bookshelf and reader for your own books.",
   "homepage": "https://github.com/proclus381/folio",
   "author": "proclus381 <proclus381@users.noreply.github.com>",
