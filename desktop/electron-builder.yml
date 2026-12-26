@@ -1,0 +1,65 @@
+appId: io.github.proclus381.folio # never change: installers find the earlier version by it
+productName: Folio
+copyright: Copyright © proclus381
+directories:
+  output: dist
+  buildResources: build
+files:
+  - main.cjs
+  - package.json
+  - from: ..
+    to: web
+    filter:
+      - index.html
+      - manifest.webmanifest
+      - '{assets,css,fonts,icons,js,vendor}/**'
+publish: null # the release workflow uploads the files
+npmRebuild: false
+electronLanguages: [en, en-US] # (the app's own texts are English)
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  grantFileProtocolExtraPrivileges: false
+toolsets:
+  appimage: 1.0.3 # needs no FUSE 2 on the reader's machine, and keeps Chromium's sandbox where it can
+
+win:
+  icon: ../icons/icon-512.png
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  artifactName: Folio-${version}-windows-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  include: build/installer.nsh # "Open with" for books
+
+mac:
+  icon: build/icon-mac.png
+  category: public.app-category.books
+  target: [{ target: dmg, arch: [arm64, x64] }]
+  identity: '-' # ad hoc: Apple silicon runs nothing unsigned. A Developer ID goes here one day, with the hardened runtime on
+  hardenedRuntime: false
+  fileAssociations: &books
+    - { ext: pdf, name: PDF document, mimeType: application/pdf, role: Viewer, rank: Alternate }
+    - { ext: epub, name: EPUB book, mimeType: application/epub+zip, role: Viewer, rank: Alternate }
+    - { ext: txt, name: Text, mimeType: text/plain, role: Viewer, rank: Alternate }
+    - { ext: md, name: Markdown text, mimeType: text/markdown, role: Viewer, rank: Alternate }
+dmg:
+  artifactName: Folio-${version}-mac-${arch}.${ext}
+
+linux:
+  icon: ../icons/icon-512.png
+  category: Office
+  synopsis: A 3D bookshelf and reader for your own books
+  executableName: folio
+  syncDesktopName: true
+  target: [{ target: AppImage, arch: [x64] }, { target: deb, arch: [x64] }]
+  fileAssociations: *books
+appImage:
+  artifactName: Folio-${version}-linux-${arch}.${ext}
+deb:
+  packageName: folio-reader
+  artifactName: Folio-${version}-linux-${arch}.${ext}

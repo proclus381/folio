@@ -1,0 +1,92 @@
+# Builds the desktop apps and tries each one out. A tag such as v1.2.0 also makes a draft release with the installers.
+name: Desktop
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+    paths: ['desktop/**', '.github/workflows/desktop.yml'] # (doesn't count for tags)
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    # (a pull request from a branch here was already built by its push)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, app: dist/win-unpacked/Folio.exe }
+          - { name: mac, os: macos-latest, app: dist/mac-arm64/Folio.app/Contents/MacOS/Folio }
+          - { name: linux, os: ubuntu-latest, app: dist/linux-unpacked/folio }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Build
+        run: |
+          version=0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; fi
+          npx electron-builder "-c.extraMetadata.version=$version"
+        env:
+          GH_TOKEN: ${{ github.token }} # (Electron is fetched from GitHub)
+      - name: Try the app
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s '-screen 0 1400x1000x24' npm test; else npm test; fi
+        env:
+          FOLIO_APP: ${{ matrix.app }}
+          FOLIO_SHOT: dist/${{ matrix.name }}.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-${{ matrix.name }}
+          path: desktop/dist/Folio-*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-${{ matrix.name }}
+          path: desktop/dist/${{ matrix.name }}.png
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: folio-*
+          path: files
+          merge-multiple: true
+      - name: Draft the release
+        run: |
+          cd files
+          sha256sum Folio-* > SHA256SUMS.txt
+          pre=()
+          case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "Folio ${GITHUB_REF_NAME#v}" "${pre[@]}" Folio-* SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

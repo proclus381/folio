@@ -1,0 +1,9 @@
+# Electron brings its own Chromium: keeping it current is what keeps the desktop apps safe.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
