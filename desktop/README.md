@@ -26,12 +26,9 @@ npm run dist     # installers for this system, in dist/
 
 ## Making a release
 
-Push a version tag. GitHub builds and tries the apps on Windows, macOS and Linux and puts the installers into a **draft**
-release, to be looked over and published by hand. A tag like `v1.1.0-beta.1` becomes a pre-release.
-
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
+On GitHub: **Actions ▸ Desktop ▸ Run workflow**, type the version (such as `1.0.0`) and start it. GitHub builds and tries the
+apps on Windows, macOS and Linux and puts the installers into a **draft** release, to be looked over and published by hand
+under Releases. Publishing sets the tag. A version like `1.1.0-beta.1` becomes a pre-release.
 
 ## Good to know
 
