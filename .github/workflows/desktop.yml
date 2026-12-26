@@ -53,6 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }} # (Electron is fetched from GitHub)
       - name: Try the app
+        timeout-minutes: 10
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s '-screen 0 1400x1000x24' npm test; else npm test; fi
         env:

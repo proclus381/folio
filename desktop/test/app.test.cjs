@@ -16,12 +16,23 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const [exe, first] = process.env.FOLIO_APP ? [path.resolve(process.env.FOLIO_APP), []] : [require('electron'), [path.join(__dirname, '..')]];
 const flags = [`--user-data-dir=${path.join(dir, 'data')}`, `--remote-debugging-port=${PORT}`, '--enable-unsafe-swiftshader'];
 if (process.platform === 'linux' && (process.env.CI || process.getuid() === 0)) flags.push('--no-sandbox');
-const run = (...files) => spawn(exe, [...first, ...flags, ...files], { stdio: 'inherit' });
+const children = new Set();
+function run(...files) {
+  const child = spawn(exe, [...first, ...flags, ...files], { stdio: 'inherit' });
+  children.add(child);
+  child.once('exit', () => children.delete(child));
+  return child;
+}
+// (an app left running would keep the test from ending)
+test.after(() => children.forEach((c) => c.kill('SIGKILL')));
 
 async function until(what, ask, ms = 90000) {
   for (const end = Date.now() + ms; Date.now() < end; await wait(250)) {
     const got = await ask().catch(() => null);
-    if (got) return got;
+    if (got) {
+      console.log(`${((Date.now() - end + ms) / 1000).toFixed(1)} s: ${what}`);
+      return got;
+    }
   }
   throw new Error(`Timed out: ${what}`);
 }
@@ -80,7 +91,7 @@ test('books open from the file manager, and everything is there after a restart'
 
   // a second start hands its file to the first
   const second = run(two);
-  await new Promise((r) => second.once('exit', r));
+  await until('the second start to hand over', async () => second.exitCode !== null);
   const other = await until('the text to open', async () => {
     const now = await reading(app.page);
     return now !== id && now;
