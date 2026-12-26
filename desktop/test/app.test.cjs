@@ -11,6 +11,9 @@ const { chromium } = require('playwright-core');
 
 const PORT = 9333;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-test-'));
+// a small window: without a graphics card every pixel is worked out by the processor
+fs.mkdirSync(path.join(dir, 'data'));
+fs.writeFileSync(path.join(dir, 'data', 'window.json'), JSON.stringify({ x: 20, y: 40, width: 640, height: 520 }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const [exe, first] = process.env.FOLIO_APP ? [path.resolve(process.env.FOLIO_APP), []] : [require('electron'), [path.join(__dirname, '..')]];
@@ -46,6 +49,14 @@ async function start(...files) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
   await until('the shelf', () => page.evaluate(() => !!folio.lastRenderT));
+  await page.evaluate(() => void (folio.timeScale = 4)); // (movements go by the frame, and there are few of those here)
+  const frames = await page.evaluate(() => new Promise((done) => {
+    let n = 0;
+    const count = () => (n++, requestAnimationFrame(count));
+    count();
+    setTimeout(() => done(n / 3), 3000);
+  }));
+  console.log(`${frames.toFixed(1)} frames a second, ${await page.evaluate(() => `${innerWidth} × ${innerHeight}`)}`);
   const close = async () => {
     await page.evaluate(() => void setTimeout(() => window.close(), 50));
     if (process.platform === 'darwin') { // (there the app stays when its window is closed)
