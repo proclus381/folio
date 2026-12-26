@@ -1,0 +1,21 @@
+Folio
+Copyright (C) 2026 proclus381
+
+Folio is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License,
+version 3, as published by the Free Software Foundation. The licence is in the file LICENSE.
+
+Folio is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+
+These parts come from others and keep their own licences:
+
+  vendor/three        three.js, MIT License (vendor/three/LICENSE)
+  vendor/pdf-lib      pdf-lib, MIT License (vendor/pdf-lib/LICENSE.md)
+  vendor/pdfjs        PDF.js, Apache License 2.0 (vendor/pdfjs/LICENSE); its character maps and standard fonts have
+                      licences of their own (vendor/pdfjs/cmaps/LICENSE, vendor/pdfjs/standard_fonts/LICENSE_*)
+  fonts               the interface's typefaces, SIL Open Font License 1.1 (fonts/LICENSE-*.txt)
+  assets/type         the books' typefaces, word division and scenes.txt: see assets/type/LICENSES.txt
+  assets/catalogue    lists made from what the libraries publish: see assets/catalogue/README.txt
+
+Books fetched through the catalogue are not part of Folio and stand under the terms their files name.
