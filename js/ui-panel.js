@@ -10,12 +10,11 @@ import * as store from './store.js';
 import { CLOTHS, CLOTH_NAMES } from './textures.js';
 import { flagsOf } from './markers.js';
 import { Numbers, fold } from './text.js';
-import { $, choose, esc, field, fill, slider, typing } from './ui-common.js';
+import { $, books, choose, esc, field, fill, slider, typing } from './ui-common.js';
 import { SKIN_TILES, coverPic, spinePic, spineSize, tile } from './ui-pictures.js';
 
 const bytes = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(n > 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round((n || 0) / 1e3))} KB`);
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base', numeric: true });
-const books = (n) => `${n} ${n === 1 ? 'book' : 'books'}`;
 const read = (m) => (m.pages ? Math.min(100, Math.round((100 * readTo(m)) / m.pages)) : 0);
 
 /** A bin that asks before it acts: ✓ does it, × doesn't. */
@@ -53,6 +52,8 @@ export class PanelUI {
   }
 
   openPanel(mode, name, html, tools = '') {
+    if (!this.panel.contains(document.activeElement)) this.opener = this.app.tabbing ? document.activeElement : null;
+    const inside = this.app.tabbing;
     this.closePopovers();
     this.panelMode = mode;
     this.panel.dataset.side = mode === 'index' || mode === 'book' ? 'left' : 'right';
@@ -65,6 +66,7 @@ export class PanelUI {
     this.panel.hidden = false;
     this.panelBody.scrollTop = 0;
     this.panel.removeAttribute('data-scrolled');
+    if (inside) this.panel.focus({ preventScroll: true });
     for (const [id, m] of [['now-btn', 'index'], ['now-btn', 'book'], ['details-btn', 'details'], ['type-btn', 'type'], ['settings-btn', 'settings']]) if (id !== 'now-btn' || m === mode || m === 'index') $(id).setAttribute('aria-pressed', String(m === mode));
     return this.panelBody;
   }
@@ -74,6 +76,8 @@ export class PanelUI {
     if (this.panel.contains(document.activeElement)) document.activeElement.blur(); // (a name being typed is kept)
     this.panel.hidden = true;
     this.panelMode = null;
+    if (this.opener && this.app.tabbing && this.opener.isConnected) this.opener.focus();
+    this.opener = null;
     if (was === 'book') {
       this.app.reader.forgetThumbs();
       this.syncFinder();
@@ -358,7 +362,6 @@ export class PanelUI {
     const flags = reading ? [] : flagsOf(meta);
     const nums = new Numbers(meta);
     const { look } = meta;
-    const cloths = CLOTHS.includes(look.cloth) ? CLOTHS : [look.cloth, ...CLOTHS];
     const go = spread ? `Go on reading at page ${nums.name(page)}` : 'Open the book';
 
     const body = this.openPanel(
@@ -379,7 +382,7 @@ export class PanelUI {
            <input id="f-new-shelf" placeholder="Its name" aria-label="Name of the new shelf" autocomplete="off" enterkeyhint="done" hidden>
            <input id="f-section" value="${esc(meta.section || '')}" placeholder="Section" aria-label="Section" autocomplete="off" enterkeyhint="done" list="f-sections"${meta.shelf ? '' : ' hidden'}>
            <datalist id="f-sections">${sectionsOf(app.metas, meta.shelf).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div></section>
-         <section><div class="cloths" role="radiogroup" aria-label="Colour">${cloths.map((c) => `<button type="button" role="radio" class="pic cloth" data-cloth="${c}" data-kind="${bindingKind(look)}" style="--c:${c}" aria-checked="${c === look.cloth}" aria-label="${CLOTH_NAMES[c] || 'Its own colour'}" title="${CLOTH_NAMES[c] || 'Its own colour'}"></button>`).join('')}</div></section>
+         <section><div class="cloths" role="radiogroup" aria-label="Colour">${this.clothTiles(look)}</div></section>
          <section><div class="kinds" role="radiogroup" aria-label="Bound in">${this.kinds(bindingKind(look), look.cloth)}<button type="button" class="btn" data-act="material-all">All books</button></div></section>
          <section><div class="covers" id="d-covers"></div></section>
          ${meta.text ? '' : `<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
@@ -480,18 +483,33 @@ export class PanelUI {
     box.innerHTML = `<div class="chips"><span style="align-self:center;color:var(--text2)">${ICON.mark}</span>${on.slice(0, 300).map((p) => `<button type="button" data-page="${p}" aria-label="Your marks on page ${esc(nums.name(p))}">${esc(nums.name(p))}</button>`).join('')}</div>`;
   }
 
+  /** The colours a binding comes in; one of its own stands first. */
+  clothTiles(look) {
+    const cloths = CLOTHS.includes(look.cloth) ? CLOTHS : [look.cloth, ...CLOTHS];
+    return cloths.map((c) => `<button type="button" role="radio" class="pic cloth" data-cloth="${c}" data-kind="${bindingKind(look)}" style="--c:${c}" aria-checked="${c === look.cloth}" aria-label="${CLOTH_NAMES[c] || 'Its own colour'}" title="${CLOTH_NAMES[c] || 'Its own colour'}"></button>`).join('');
+  }
+  cloths(box, look) {
+    box.innerHTML = this.clothTiles(look);
+  }
+
   /** How it is bound and what it is printed on. */
   bookLooks(meta, body, showCover) {
     const app = this.app;
     const q = (sel) => body.querySelector(sel);
     const box = q('#d-covers');
     let turn = 0;
-    // its own two covers (the PDF's first page, a stamped one), and its spine in the three ways there are
+    // its covers (the PDF's first page, a stamped one, a picture of yours), and its spine in the three ways there are
     const covers = async () => {
       const t = ++turn;
       const { look } = meta;
       const pics = [];
       for (const [mode, name] of [['image', "The PDF's first page"], ['cloth', 'Stamped']]) pics.push([`data-cover="${mode}"`, name, look.coverMode === mode, await coverPic(app, meta, { ...look, coverMode: mode }, 104)]);
+      const own = await store.getOwnCover(meta.id).catch(() => null);
+      const place = document.createElement('span');
+      if (own) place.append(await coverPic(app, meta, { ...look, coverMode: 'own' }, 104));
+      else place.style.width = pics[1][3].style.width;
+      place.insertAdjacentHTML('beforeend', ICON.picture);
+      pics.push([`data-cover="own" class="own${own ? '' : ' empty'}"`, 'A picture of your own', look.coverMode === 'own', place]);
       for (const s of SPINES) pics.push([`data-spine="${s.key}"`, s.label, look.spineStyle === s.key, await spinePic(app, meta, { ...look, spineStyle: s.key }, 104)]);
       if (t !== turn || this.panelMode !== 'details' || !document.contains(box)) return;
       box.replaceChildren(
@@ -501,7 +519,7 @@ export class PanelUI {
           const k = b.firstChild;
           nameIt(k, name);
           k.appendChild(pic);
-          if (i !== 2) return [k];
+          if (i !== 3) return [k];
           const gap = document.createElement('span');
           gap.className = 'gap';
           return [gap, k];
@@ -516,8 +534,26 @@ export class PanelUI {
     };
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
+      // (yours, for the first time or once more: which picture?)
+      if (b && b.dataset.cover === 'own' && (b.classList.contains('empty') || b.getAttribute('aria-pressed') === 'true')) return $('cover-input').click();
       if (b) change(b.dataset.cover ? { coverMode: b.dataset.cover } : { spineStyle: b.dataset.spine });
     });
+    $('cover-input').onchange = async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        await app.setOwnCover(meta, file);
+      } catch {
+        this.toast(`Can’t read ${file.name}`, 3000);
+        return;
+      }
+      if (this.panelMode !== 'details' || !document.contains(box)) return;
+      covers();
+      showCover();
+      this.cloths(q('.cloths'), meta.look);
+      q('.kinds').querySelectorAll('.pic').forEach((x) => x.style.setProperty('--c', meta.look.cloth));
+    };
     q('.cloths').addEventListener('click', (e) => {
       const b = e.target.closest('[data-cloth]');
       if (!b) return;

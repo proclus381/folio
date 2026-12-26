@@ -223,6 +223,18 @@ export class BookUI {
     for (const id of ['find-prev', 'find-next']) $(id).disabled = !s.hits.length;
   }
 
+  /** What the pages are called has been found out: the lists that name them say it. */
+  onNumbers() {
+    if (this.panelMode !== 'book') return;
+    const r = this.app.reader;
+    for (const b of this.panelBody.querySelectorAll('[data-pane="contents"] [data-page]')) if (b.dataset.page) b.lastElementChild.textContent = r.pageName(+b.dataset.page);
+    for (const b of this.panelBody.querySelectorAll('.thumbs [data-page]')) {
+      const name = r.pageName(+b.dataset.page);
+      b.lastChild.textContent = name;
+      b.setAttribute('aria-label', `Page ${name}`);
+    }
+  }
+
   // ------------------------------------------------------------------ pages, by their looks
   fillPages(box) {
     const r = this.app.reader;

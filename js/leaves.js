@@ -1,7 +1,8 @@
 // Which page lies on which leaf.
 //
 // A PDF's pages go onto the leaves one after another, page 1 on the front of the first. But where page 1 is the book's
-// cover it is printed on the outside of the front board (look.coverMode 'image'), and doesn't come again inside. What
+// cover it is printed on the outside of the front board (look.coverMode 'image'), and doesn't come again inside (under a
+// picture of your own, coverMode 'own', it does: it would be nowhere else). What
 // follows then lies as it does in a real book, which meta.from says, the page on the front of the first leaf:
 //   1  every page is inside, the first too (a stamped cover; or you have written on page 1: that stays within reach)
 //   3  page 2 is the cover's own back, pasted down inside the front board, and the leaves begin with page 3: so it is in
@@ -84,6 +85,7 @@ export function relay(meta, to) {
     meta.spread = spreadOf(to, n);
     meta.side = onRight(to, n) ? 1 : 0;
   } else if (meta.spread) meta.spread = moved(meta.spread, from, to);
+  if (meta.back) meta.back = { ...meta.back, s: moved(meta.back.s, from, to), spot: null };
   if (meta.bookmarks) meta.bookmarks = [...new Set(meta.bookmarks.map((s) => moved(s, from, to)))].sort((a, b) => a - b);
   if (meta.flagNames) meta.flagNames = Object.fromEntries(Object.entries(meta.flagNames).map(([s, name]) => [moved(+s, from, to), name]));
   if ((to - from) % 2) delete meta.inner; // (the other side of every page is at the spine now: to be measured again)

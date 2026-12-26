@@ -52,6 +52,10 @@ const _d = new THREE.Vector3();
 const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();
 
+const NIGHT_PRINT = 1.7; // dark pages by lamplight: their print this much brighter than by day
+const GLOOM = 0.22; // the day that is left in the room when the candle has burned down …
+const EMBER = [1.16, 0.95, 0.68]; // … and its colour: warm, as eyes used to the candle see it
+
 export class Lighting {
   constructor(app) {
     this.app = app;
@@ -60,6 +64,8 @@ export class Lighting {
     this.sittingStart = 0;
     this.at = 0; // 0 beside the shelf … 1 beside the open book
     this.evening = new THREE.Color(1, 1, 1); // what's left of the day's light on the walls
+    this.late = false; // the candle burned down while you read: the room stays dim …
+    this.gloom = 0; // … by this much
     this.beams = new Beams(app);
     this.load();
     document.addEventListener('visibilitychange', () => {
@@ -117,6 +123,7 @@ export class Lighting {
     return this.store.day;
   }
   set daylight(v) {
+    this.late = false;
     this.store.day = clamp(v, ...DIM);
     this.save();
     this.dayMoved = true;
@@ -187,6 +194,7 @@ export class Lighting {
   /** Switch a room light on (putting out any other room light) or off. Remembered across sessions. */
   toggle(id, on = !this.isOn(id)) {
     if (LIGHTS[id].timer) return;
+    this.late = false;
     const cur = this.store.room;
     if (on) {
       if (cur === id) return;
@@ -207,6 +215,7 @@ export class Lighting {
 
   lightCandle(minutes) {
     this.sittingStart = this.pagesRead;
+    this.late = false;
     if (!this.candleLit) this.stand(this.candle);
     this.candle.start(minutes * 60);
     this.app.invalidate();
@@ -225,6 +234,7 @@ export class Lighting {
   /** The candle went out (burned down or put out): how the sitting went. */
   onSourceDone(s, { reason, minutes }) {
     if (s.id !== 'candle') return;
+    if (reason === 'done') this.late = true;
     const pages = Math.max(0, this.pagesRead - this.sittingStart);
     const L = LIGHTS.candle;
     const pp = `${pages} page${pages === 1 ? '' : 's'}`;
@@ -255,6 +265,15 @@ export class Lighting {
     let fps = 0;
     for (const s of lit) if (s.update(dt)) fps = Math.max(fps, s.fps);
     if (this.at !== goal) fps = 30;
+    if (!goal) this.late = false; // (the book is shut: the sitting is over)
+    const gloom = +this.late;
+    if (this.gloom !== gloom) {
+      this.gloom = this.late ? 1 : Math.max(0, this.gloom - dt / 5);
+      this.dayMoved = true;
+      fps = 30;
+    }
+    const K = NIGHT_PRINT - 1;
+    lightUniforms.nightK.value = 1 + K * Math.max(1.7 * this.gloom, ...lit.map((s) => (s.day ? 0 : s.dim)));
     // the pages turn dark as the book opens, and back as it closes
     const dusk = this.store.dark ? smoothstep(0.35, 0.9, this.at) : 0;
     const D = lightUniforms.dusk;
@@ -346,6 +365,8 @@ export class Lighting {
     let lamp = 0;
     for (const s of lit) lamp = Math.max(lamp, s.dim);
     let day = lerp(Math.pow(this.store.day, 1.6), 1, Math.min(1, lamp));
+    const late = sun ? 0 : smoothstep(0, 1, this.gloom);
+    day *= lerp(1, GLOOM, late);
     const e = this.evening.setRGB(0, 0, 0);
     let r = 1;
     let g = 1;
@@ -365,18 +386,19 @@ export class Lighting {
       }
       if (s.flash) day *= 1 + 0.7 * s.flash;
     }
-    e.r += day * r;
-    e.g += day * g;
-    e.b += day * b;
+    const [er, eg, eb] = EMBER.map((x) => lerp(1, x, late));
+    e.r += day * r * er;
+    e.g += day * g * eg;
+    e.b += day * b * eb;
     const R = roomLight;
     R.dome.value.set(DAY.dome[0] * e.r, DAY.dome[1] * e.g, DAY.dome[2] * e.b);
     const win = day * (1 - 0.8 * sun); // (the window itself is one of the lights then)
-    R.key.value.set(DAY.key[0] * win, DAY.key[1] * win, DAY.key[2] * win);
+    R.key.value.set(DAY.key[0] * win * er, DAY.key[1] * win * eg, DAY.key[2] * win * eb);
     this.window = win;
     // on the walls: half from the room, half from the window
-    e.r = 0.5 * (e.r + win);
-    e.g = 0.5 * (e.g + win);
-    e.b = 0.5 * (e.b + win);
+    e.r = 0.5 * (e.r + win * er);
+    e.g = 0.5 * (e.g + win * eg);
+    e.b = 0.5 * (e.b + win * eb);
 
     // the two that shine: the candle is 0, the room light 1 (one going out while another comes on takes the free place)
     const slots = [null, null];

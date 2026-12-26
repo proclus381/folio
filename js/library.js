@@ -2,6 +2,7 @@
 // annotations flattened in.
 
 import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
+import { NUMS, pdfNames } from './text.js';
 import { chooseLook } from './textures.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
@@ -103,6 +104,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       if (analysis.text) meta.cut = 1; // (should you want it on the outside, it is still there to read)
       else if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
+      await namePages(meta, doc);
       if ((about && about.rtl) || (await readsLeft(doc))) turnAround(meta);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       known.add(fp);
@@ -128,6 +130,12 @@ async function cameFrom(meta, about) {
 }
 
 const isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
+
+/** What the file itself calls its pages; where it doesn't say, the numbers printed on them are read when it's opened (words.js). */
+async function namePages(meta, doc) {
+  const labels = await pdfNames(doc);
+  if (labels) meta.nums = { v: NUMS, labels };
+}
 
 /** A text or an EPUB becomes a book: → { meta, pdf, cover (Blobs), made (what it is kept with) }. */
 async function makeBook(file, buf, fingerprint, step) {
@@ -173,6 +181,7 @@ async function makeBook(file, buf, fingerprint, step) {
       ...(made.rtl ? { rtl: true } : {}),
     };
     meta.spread = startOf(meta);
+    await namePages(meta, doc);
     return { meta, pdf, cover: coverBlob, made: { src, srcName: file.name, map: made.map } };
   } finally {
     doc.destroy();

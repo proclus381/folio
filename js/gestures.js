@@ -152,7 +152,7 @@ export class Gestures {
       if (hit) {
         const pen = e.pointerType === 'pen';
         if (this.tool === 'eraser') {
-          this.ink.eraseAt(hit.page, hit.u, hit.v);
+          if (!this.tapOnly) this.ink.eraseAt(hit.page, hit.u, hit.v);
           this.drawing = { mode: 'erase', leaf: hit.leaf, front: hit.front, pen, id: e.pointerId };
         } else if (this.followFrom(hit)) {
           this.drawing = { mode: 'follow', leaf: hit.leaf, front: hit.front, page: hit.page, pen, id: e.pointerId };
@@ -363,8 +363,10 @@ export class Gestures {
     if (this.drawing) {
       if (e.pointerId !== this.drawing.id) return;
       if (this.drawing.pen) this.penUpAt = e.timeStamp || performance.now();
-      if (this.drawing.mode === 'ink') this.ink.end();
-      if (this.drawing.mode === 'follow') this.followEnd(e.type !== 'pointercancel');
+      // (a tap that closed a popover was meant for nothing else)
+      const only = this.tapOnly && p && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8 && (e.timeStamp || performance.now()) - p.t0 < this.app.tapMs;
+      if (this.drawing.mode === 'ink') only ? this.ink.cancel() : this.ink.end();
+      if (this.drawing.mode === 'follow') this.followEnd(e.type !== 'pointercancel' && !only);
       this.drawing = null;
       this.updateBar();
       this.app.invalidate();

@@ -5,7 +5,7 @@
 import { ICON, setIcon, nameIt } from './icons.js';
 import { clamp } from './anim.js';
 import { pageOf } from './leaves.js';
-import { $, esc, fill, typing } from './ui-common.js';
+import { $, books, esc, fill, typing } from './ui-common.js';
 import { RoomUI } from './ui-room.js';
 import { ShelfUI } from './ui-shelf.js';
 import { InkUI } from './ui-ink.js';
@@ -87,6 +87,26 @@ export class UI {
     typing(num, go);
     range.addEventListener('keydown', (e) => e.key !== 'Escape' && e.stopPropagation());
 
+    // a finger that came down on a slider but went on to scroll leaves it as it was
+    let held = null;
+    document.addEventListener('pointerdown', (e) => (held = e.pointerType === 'touch' && e.target.type === 'range' ? { f: e.target, v: e.target.value } : null), true);
+    document.addEventListener(
+      'pointercancel',
+      () => {
+        const h = held;
+        held = null;
+        if (!h) return;
+        const back = () => {
+          if (h.f.value === h.v || !h.f.isConnected) return;
+          h.f.value = h.v;
+          for (const t of ['input', 'change']) h.f.dispatchEvent(new Event(t, { bubbles: true }));
+        };
+        back();
+        setTimeout(back, 60); // (a browser may set it once more as the touch ends)
+      },
+      true,
+    );
+
     // the bars stay while the mouse is on them, or a finger holds a button
     for (const el of [$('bar'), $('tray')]) {
       el.addEventListener('pointerdown', () => this.reading && this.pokeChrome());
@@ -114,6 +134,7 @@ export class UI {
     el.hidden = false;
     this.popped = { id, by };
     if ($(by)) $(by).setAttribute('aria-expanded', 'true');
+    if (this.app.tabbing) el.focus({ preventScroll: true });
     return true;
   }
 
@@ -123,6 +144,7 @@ export class UI {
     el.hidden = true;
     const by = this.popped && this.popped.id === id ? this.popped.by : POPS[id];
     if ($(by)) $(by).setAttribute('aria-expanded', 'false');
+    if ($(by) && this.app.tabbing && (el.contains(document.activeElement) || document.activeElement === document.body)) $(by).focus();
     if (this.popped && this.popped.id === id) this.popped = null;
   }
 
@@ -256,6 +278,10 @@ export class UI {
     // (they come as a pair: were one alone, undoing would shift the other under your finger)
     $('rb-redo').hidden = !s.undo && !s.redo;
     $('rb-redo').disabled = !s.redo;
+    // (as wide as it gets in this book: the tools beside it stay where they are)
+    const { meta } = this.app.reader;
+    const wide = meta ? `${2 * String(meta.pages).length + 3.4}ch` : '';
+    if ($('rb-pages').style.minWidth !== wide) $('rb-pages').style.minWidth = wide;
     this.syncTools(s.tool);
     if (this.popped && this.popped.id === 'goto') this.syncGoto();
   }
@@ -361,6 +387,31 @@ export class UI {
       };
       b.addEventListener('click', () => this.taken && this.taken(true));
     });
+  }
+
+  /** Books were removed: a moment to take that back. */
+  removed(metas, undo) {
+    const t = $('toast');
+    this.toast('', this.app.binMs || 9000);
+    const said = t.firstElementChild;
+    said.innerHTML = `<span class="bin" role="img" aria-label="Removed: ${esc(metas.length === 1 ? metas[0].title : books(metas.length))}">${ICON.trash}${metas.length > 1 ? `<b>${metas.length}</b>` : ''}</span>`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    setIcon(b, 'undo', 'Bring back');
+    t.append(b);
+    t.classList.add('offer');
+    this.taken = (yes) => {
+      this.taken = null;
+      b.remove();
+      t.classList.remove('offer');
+      if (!yes) return;
+      this.hideToast();
+      undo();
+    };
+    b.addEventListener('click', () => this.taken && this.taken(true));
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => this.hideToast(), this.app.binMs || 9000);
   }
 
   nudge(which) {

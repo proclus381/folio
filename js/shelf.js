@@ -474,11 +474,11 @@ export class Shelf {
       e.coverState = 'ready';
       this.app.invalidate();
     };
-    // a typeset cover is stamped into the binding; a PDF's own cover is printed on it
+    // a typeset cover is stamped into the binding; a PDF's own cover, or a picture of yours, is printed on it
     const typeset = () => finish(coverArt(e.meta, e.look, e.d.Wc, e.d.Hc, this.app.maxAniso));
-    if (e.look.coverMode === 'image') {
-      store
-        .getCover(e.meta.id)
+    if (e.look.coverMode === 'image' || e.look.coverMode === 'own') {
+      const own = e.look.coverMode === 'own';
+      (own ? store.getOwnCover(e.meta.id) : store.getCover(e.meta.id))
         .then((blob) => (blob ? createImageBitmap(blob) : null))
         .then((img) => {
           if (img) {
