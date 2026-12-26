@@ -7,6 +7,10 @@
   DeleteRegValue SHELL_CONTEXT "Software\Classes\.${EXT}\OpenWithProgids" "Folio.Book"
 !macroend
 
+!macro folioTell ; Explorer hears of it (SHCNE_ASSOCCHANGED)
+  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)"
+!macroend
+
 !macro customInstall
   WriteRegStr SHELL_CONTEXT "Software\Classes\Folio.Book" "" "Book"
   WriteRegStr SHELL_CONTEXT "Software\Classes\Folio.Book\DefaultIcon" "" "$appExe,0"
@@ -15,7 +19,7 @@
   !insertmacro folioOffer "epub"
   !insertmacro folioOffer "txt"
   !insertmacro folioOffer "md"
-  !insertmacro UPDATEFILEASSOC
+  !insertmacro folioTell
 !macroend
 
 !macro customUnInstall
@@ -24,5 +28,5 @@
   !insertmacro folioWithdraw "txt"
   !insertmacro folioWithdraw "md"
   DeleteRegKey SHELL_CONTEXT "Software\Classes\Folio.Book"
-  !insertmacro UPDATEFILEASSOC
+  !insertmacro folioTell
 !macroend

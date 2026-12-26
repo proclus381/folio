@@ -49,7 +49,7 @@ jobs:
         run: |
           version=0.0.0
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; fi
-          npx electron-builder "-c.extraMetadata.version=$version"
+          npx electron-builder --publish never "-c.extraMetadata.version=$version"
         env:
           GH_TOKEN: ${{ github.token }} # (Electron is fetched from GitHub)
       - name: Try the app
@@ -58,6 +58,24 @@ jobs:
         env:
           FOLIO_APP: ${{ matrix.app }}
           FOLIO_SHOT: dist/${{ matrix.name }}.png
+      - name: Try the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Must($what, $ok) { if (-not $ok) { throw "Not so: $what" }; "ok: $what" }
+          $classes = 'HKCU:\Software\Classes'
+          $before = (Get-Item "$classes\.pdf" -ErrorAction Ignore)?.GetValue('')
+          Start-Process (Get-Item dist/Folio-*.exe) /S -Wait
+          $command = (Get-Item "$classes\Folio.Book\shell\open\command").GetValue('')
+          $exe = $command.Split('"')[1]
+          Must 'the app is installed' (Test-Path $exe)
+          Must 'it is offered for PDFs' ((Get-Item "$classes\.pdf\OpenWithProgids").GetValueNames() -contains 'Folio.Book')
+          Must 'the default for PDFs is untouched' ((Get-Item "$classes\.pdf").GetValue('') -eq $before)
+          Start-Process (Get-Item "$(Split-Path $exe)/Uninstall *.exe") /S -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          Must 'the app is gone' (-not (Test-Path $exe))
+          Must 'nothing is offered any more' (-not (Test-Path "$classes\Folio.Book"))
       - uses: actions/upload-artifact@v7
         with:
           name: folio-${{ matrix.name }}

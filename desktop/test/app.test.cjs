@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
 
 const PORT = 9333;
@@ -105,8 +106,8 @@ test('books open from the file manager, and everything is there after a restart'
   await app.close();
   assert.deepEqual(wrong, []);
 
-  // the same file again: the book that is already there
-  app = await start(one);
+  // the same file again, as Linux file managers name it: the book that is already there
+  app = await start(pathToFileURL(one).href);
   assert.equal(await until('the PDF to open again', () => reading(app.page)), id);
   assert.equal(await app.page.evaluate(() => folio.metas.length), 2);
   assert.ok(await app.page.evaluate((b) => folio.metas.some((m) => m.id === b), other));

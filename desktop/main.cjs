@@ -7,6 +7,7 @@ const { createReadStream, readFileSync, writeFileSync, statSync } = require('nod
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { Readable } = require('node:stream');
+const { fileURLToPath } = require('node:url');
 
 // Everyone's library is stored under this origin. Changing it would leave every book behind.
 const ORIGIN = 'app://folio';
@@ -92,11 +93,16 @@ async function serve(request) {
 
 // ------------------------------------------------------------------ opening files
 
+/** The books among a command's words: paths, or (from a Linux file manager) file:// addresses. */
 const booksIn = (argv, cwd) =>
-  argv
-    .slice(1)
-    .filter((a) => !a.startsWith('-') && BOOKS.test(a))
-    .map((a) => path.resolve(cwd, a));
+  argv.slice(1).flatMap((a) => {
+    if (a.startsWith('-') || !BOOKS.test(a)) return [];
+    try {
+      return [a.startsWith('file:') ? fileURLToPath(a) : path.resolve(cwd, a)];
+    } catch {
+      return []; // (on another machine)
+    }
+  });
 
 /** Files from the file manager go onto the shelf; one by itself is also opened. */
 function openFiles(files) {
