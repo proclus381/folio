@@ -1,0 +1,23 @@
+{
+  "name": "folio-desktop",
+  "productName": "Folio",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "description": "A 3D bookshelf and reader for your own books.",
+  "homepage": "https://github.com/proclus381/folio",
+  "author": "proclus381 <proclus381@users.noreply.github.com>",
+  "desktopName": "folio.desktop",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "test": "node --test test/app.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  }
+}
