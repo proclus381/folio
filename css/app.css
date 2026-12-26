@@ -581,6 +581,7 @@ input[type='range'] {
   height: 34px;
   margin: 0;
   background: none;
+  touch-action: pan-y;
   --tr: linear-gradient(90deg, color-mix(in srgb, var(--fg) 72%, transparent) calc(13px + (100% - 26px) * var(--v, 0)), var(--fill2) 0);
 }
 input[type='range']:disabled {
@@ -641,7 +642,12 @@ input[type='range']::-moz-range-thumb {
   pointer-events: none;
 }
 #f-rest > .seg {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   margin-bottom: 10px;
+  background: linear-gradient(var(--fill), var(--fill)), var(--panel);
+  box-shadow: 0 0 0 5px var(--panel);
 }
 .seg {
   display: flex;
@@ -1438,11 +1444,44 @@ input[type='range']::-moz-range-thumb {
 .covers {
   display: flex;
   align-items: flex-end;
-  gap: 16px;
+  gap: 13px;
   min-height: 112px;
 }
 .covers button {
   border-radius: 3px;
+}
+.covers .own,
+.covers .own span {
+  position: relative;
+  display: block;
+}
+.covers .own svg {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--panel);
+  color: var(--fg);
+}
+.covers .own[aria-pressed='false']:not(.empty) svg {
+  display: none;
+}
+.covers .own.empty span {
+  height: 104px;
+  border-radius: 3px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--fill2);
+}
+.covers .own.empty svg {
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
 }
 .covers .gap {
   flex: 1;
@@ -1691,6 +1730,18 @@ summary svg {
   gap: 14px;
   padding: 8px 8px 8px 20px;
   pointer-events: auto;
+}
+#toast .bin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#toast .bin b {
+  font-weight: 600;
+}
+#panel:focus-visible,
+.pop:focus-visible {
+  outline: none;
 }
 #toast span {
   display: block;

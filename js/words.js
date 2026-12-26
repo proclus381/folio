@@ -7,14 +7,13 @@ import { clamp } from './anim.js';
 import { NARC, STATIONS } from './block.js';
 import { TOOL_KIND, inkSettings, makeStroke } from './ink.js';
 import { firstInside, realPage } from './leaves.js';
-import { pdfNames, plain, printedNumbers, BookText, Numbers, boxes, letterAt, wordAt } from './text.js';
+import { NUMS, pdfNames, plain, printedNumbers, BookText, Numbers, boxes, letterAt, wordAt } from './text.js';
 import * as store from './store.js';
 
 const HOLD = 420; // ms: held this long on a word, a finger picks it up
 const STILL = 9; // px it may wander meanwhile
 const GRIP = 34; // px round an end of what is picked up, where it can be taken hold of
 const NIB = 0.951; // how high a chisel tip stands, held as it is (ink.js: NIB_ANGLE)
-const NUMS = 1; // the way page numbers are read (text.printedNumbers): a book done by another is done again
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -126,6 +125,7 @@ export class Words {
     store.putBook(meta).catch(() => {});
     this.syncFlags();
     this.updateBar();
+    this.app.ui.onNumbers();
   }
 
   /** What the page is called: the number printed on it, where that is known. */

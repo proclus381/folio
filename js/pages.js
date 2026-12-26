@@ -117,7 +117,9 @@ export class Pages {
     if (kept && !rec.tex && !rec.fetched) {
       rec.fetched = true;
       rec.pending = kept;
-      this.keptPage(n, kept).then((canvas) => {
+      // (one that can't be had back is drawn again)
+      const had = this.keptPage(n, kept).catch(() => null);
+      had.then((canvas) => {
         if (this.visit !== visit || this.pages.get(n) !== rec) return;
         rec.pending = 0;
         if (canvas && canvas.typed && press !== this.press) canvas = null;
@@ -133,8 +135,12 @@ export class Pages {
       .then((canvas) => {
         if (this.visit === visit) this.showPage(n, canvas, height);
       })
-      .catch(() => {
-        if (rec.pending === height) rec.pending = 0; // (a finer one may have been asked for since)
+      .catch((e) => {
+        if (rec.pending !== height) return; // (a finer one has been asked for since)
+        rec.pending = 0;
+        if (rec.tex || this.visit !== visit || (e && e.message === 'stale') || (rec.fails = (rec.fails || 0) + 1) > 4) return;
+        console.warn('page', n, e);
+        setTimeout(() => this.visit === visit && this.pages.get(n) === rec && !rec.tex && this.requestPage(n, 0, Math.round(height * (rec.fails > 1 ? 0.6 : 1))), 400 * rec.fails);
       });
   }
 

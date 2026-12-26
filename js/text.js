@@ -676,6 +676,8 @@ export class Numbers {
   }
 }
 
+export const NUMS = 1; // the way page numbers are read (printedNumbers): a book done by another is done again
+
 /** The PDF's own names for its pages, when they say more than 1, 2, 3 … */
 export async function pdfNames(doc) {
   try {

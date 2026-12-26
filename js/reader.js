@@ -138,8 +138,10 @@ export class Reader {
     this.sTarget = at != null ? clamp(this.spreadWith(at), 0, d.leaves) : saved;
     const { near } = this.meta; // (closed while close to a page: the spot of it)
     this.nearSpot = near && this.spreadWith(near.page) === saved ? { ...near, s: saved, side: this.sideWith(near.page) } : null;
-    this.finger = at != null && saved > 0 && saved !== this.sTarget ? { s: saved, side: this.meta.side ?? (this.nearSpot ? this.nearSpot.side : 0), spot: this.nearSpot } : null;
-    this.jumpLanded = at != null ? this.sTarget : null;
+    const from = this.meta.back; // (shut after a jump: the way back from there)
+    if (at != null) this.finger = saved > 0 && saved !== this.sTarget ? { s: saved, side: this.meta.side ?? (this.nearSpot ? this.nearSpot.side : 0), spot: this.nearSpot } : null;
+    else this.finger = from && from.s !== saved && from.s <= d.leaves ? { ...from } : null;
+    this.jumpLanded = this.finger || at != null ? this.sTarget : null;
     this.s = this.meta.rtl ? Math.min(startOf(this.meta), this.sTarget + OPEN.short) : Math.max(0, this.sTarget - OPEN.short);
     this.flights.length = 0;
     this.lifted = this.fan = null;
@@ -787,7 +789,7 @@ export class Reader {
   pickFlag(x, y) {
     if (!this.flags.length || this.phase !== 'reading' || this.fan) return null;
     if (this.hitPage(x, y)) return null;
-    const hit = pickBox(this.flagItems(), x, y, this.app.isTouch ? 10 : 4);
+    const hit = pickBox(this.flagItems(), x, y, this.app.isTouch ? 16 : 4);
     return hit ? hit.flag : null;
   }
 
@@ -985,14 +987,15 @@ export class Reader {
   saveSpread() {
     this._saveT = 0;
     if (!this.meta || !this.active || this.held) return;
-    // your place is where you were reading: a look elsewhere doesn't move it
-    const at = this.finger || this;
-    this.meta.spread = at.s;
-    if (this.solo) this.meta.side = at.side;
+    // your place is where you are; if you went there from somewhere, the way back is kept with it
+    this.meta.spread = this.s;
+    if (this.solo) this.meta.side = this.side;
     else delete this.meta.side;
+    if (this.finger) this.meta.back = { s: this.finger.s, side: this.finger.side, spot: this.finger.spot || null };
+    else delete this.meta.back;
     // zoomed in, also the spot of the page
-    const spot = this.finger ? at.spot : this.zoomed ? this.spot() : null;
-    const page = spot && this.spreadPages(at.s)[spot.side ? 'right' : 'left'];
+    const spot = this.zoomed ? this.spot() : null;
+    const page = spot && this.spreadPages(this.s)[spot.side ? 'right' : 'left'];
     if (page) this.meta.near = { page, u: +spot.u.toFixed(4), v: +spot.v.toFixed(4), cm: +spot.cm.toFixed(3) };
     else delete this.meta.near;
     this.meta.openedAt = Date.now();

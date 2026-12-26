@@ -71,6 +71,7 @@ export const lightUniforms = {
   beamM: { value: new THREE.Matrix4() },
   beamOn: { value: 0 },
   dusk: { value: 0 }, // 1: dark pages with light print
+  nightK: { value: 1 }, // … how bright that print is: more in weak light, or it would be hard to read (lighting.js)
   tE: { value: null }, // the pages' own light: the room (rgb) and flame 0
   tK: { value: null }, // the window (rgb) and flame 1
   tV: { value: null }, // where it mostly comes from
@@ -304,6 +305,7 @@ uniform float glossMottle;
 uniform float laidK;
 uniform float side;
 uniform vec3 leafTint;
+uniform float nightK;
 uniform float dusk;
 uniform float chart;
 uniform sampler2D tE;
@@ -472,7 +474,7 @@ vec3 turned(vec3 c) {
   float up = pow(clamp((0.87 - l) / 0.8, 0.0, 1.0), 1.2);
   vec3 hue = c - l;
   hue *= 0.75 * smoothstep(0.05, 0.22, max(max(abs(hue.r), abs(hue.g)), abs(hue.b))); // (a colour, not a tone of the paper)
-  return vec3(0.0235, 0.0225, 0.021) + max(vec3(0.0), hue + up * vec3(0.63, 0.605, 0.55));
+  return vec3(0.0235, 0.0225, 0.021) + nightK * max(vec3(0.0), hue + up * vec3(0.63, 0.605, 0.55));
 }
 // The paper round uv, between the lines: a scan's is stained, yellowed and dark toward the spine, and none of that is print.
 // solid: how much this is a dark strip along the page's edge, as a scanner leaves it: that is no print either.
