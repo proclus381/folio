@@ -468,6 +468,7 @@ export class PanelUI {
         app.openBookById(meta.id);
       });
     body.addEventListener('click', this.goPage ??= (e) => {
+      if (this.panelMode !== 'details') return;
       const b = e.target.closest('[data-page]');
       const p = b && parseInt(b.dataset.page, 10);
       if (!p) return;
