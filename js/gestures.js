@@ -632,6 +632,7 @@ export class Gestures {
     this.zoomTarget = z1;
     this.panTarget.set(pan0.x + ax * (w0 - w1), pan0.y - ay * (w0 - w1));
     this.clampPan();
+    this.syncArrows();
   }
 
 

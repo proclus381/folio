@@ -245,7 +245,7 @@ export class Turning {
     f.goal = 1 - f.goal;
     if (f.tip) f.tip.over = 0;
     if (this.flightCompletes(f)) this.turning(f);
-    else if (this.zoomed && !this.alone) this.turning({ dir: -f.dir });
+    else if (this.zoomed) this.turning({ dir: -f.dir });
     else this.returning(f);
     this.app.ui.restChrome();
     this.app.lighting.gust(this.heading(f), 0.6);

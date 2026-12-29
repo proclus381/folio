@@ -146,7 +146,17 @@ export class View {
     this.zoomTarget = z;
     this.panTarget.set(x, y);
     this.panSoft = SOFT.slide;
+    this.syncArrows();
     this.app.invalidate();
+  }
+
+  /** Keep the tray's prev/next arrows in step with whether the other page of the spread is reachable. */
+  syncArrows() {
+    const st = this.app.ui.barState;
+    if (!this.active || !st || this.phase !== 'reading') return;
+    const canPrev = this.s > 0 || this.across(-1);
+    const canNext = this.s < this.d.leaves || this.across(1);
+    if (st.canPrev !== canPrev || st.canNext !== canNext) this.updateBar();
   }
 
   /** The page you are at. */
@@ -274,7 +284,8 @@ export class View {
 
   /** Moved about by hand: the page in the middle of the screen is the one you're at. */
   seen() {
-    if (!this.solo || !this.zoomed) return;
+    if (!this.solo) return this.syncArrows();
+    if (!this.zoomed) return;
     const side = this.sideOf(this.s, this.panTarget.x > 0 ? 1 : 0);
     if (side === this.side) return;
     this.side = side;
@@ -287,11 +298,11 @@ export class View {
   turnAt(x, y) {
     const at = x / this.app.width;
     if (this.near) {
+      if (at > 1 - SIDE) return 1;
+      if (at < SIDE) return -1;
       const bp = this.bookPoint(x, y);
       if (bp && Math.abs(bp.y) > this.d.Hp / 2) return bp.x < 0 ? -1 : 1;
-      const beside = this.besideText(bp);
-      if (beside) return beside;
-      return at > 1 - SIDE ? 1 : at < SIDE ? -1 : 0;
+      return this.besideText(bp);
     }
     return at > 0.6 ? 1 : at < 0.4 ? -1 : 0;
   }
@@ -351,8 +362,8 @@ export class View {
     const n = this.spreadPages(s)[side ? 'right' : 'left'];
     const go = () => {
       const c = this.printed(n);
-      const a = this.edgeAt(side, c ? c.l : 0.05);
-      const b = this.edgeAt(side, c ? c.r : 0.95);
+      const a = this.edgeAt(side, c ? c.l : 0.05, s);
+      const b = this.edgeAt(side, c ? c.r : 0.95, s);
       const inset = Math.max(10, INSET * W);
       const from = this.meta.rtl ? W / 2 - (b.x - this.panTarget.x) / b.per : W / 2 + (a.x - this.panTarget.x) / a.per;
       if (keep && from > 0 && from < 0.4 * W) return;
@@ -385,15 +396,15 @@ export class View {
 
   /** A line down a page, u of its width from its left: where the view has to go to have it in the middle of the screen, and how far
    *  a px is there. As the paper lies: near the spine it bends down and in. */
-  edgeAt(side, u) {
+  edgeAt(side, u, s = this.s) {
     const { d, app } = this;
     const z = this.zoomTarget;
     const { pos, quat, scale } = this.readPose(_view, z);
     const out = side ? u : 1 - u;
     let x = (side ? 1 : -1) * out * d.Wp;
     let h = d.tp * 0.5;
-    const n = this.spreadPages()[side ? 'right' : 'left'];
-    const leaf = n && this.leafOf.get(this.leafWith(n));
+    const n = this.spreadPages(s)[side ? 'right' : 'left'];
+    const leaf = s === this.s && n && this.leafOf.get(this.leafWith(n));
     if (leaf && leaf.resting) {
       let i = 0;
       while (i < NARC - 1 && STATIONS[i + 1] < out) i++;
@@ -542,6 +553,7 @@ export class View {
     this.zoomAround(x, y, this.zoomTarget, clamp((0.96 * app.width) / p.w, 1.4, 2.6), this.panTarget.clone());
     this.panTarget.x = (side ? 1 : -1) * (d.Wp / 2 + 0.1) * s;
     this.clampPan();
+    this.syncArrows();
     app.invalidate();
   }
 
