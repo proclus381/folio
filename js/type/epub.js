@@ -241,9 +241,9 @@ export async function readEpub(bytes, { picture = async () => null, step = null 
   story.greek = t.greek;
   story.han = !!t.han;
   const said = meta.lang.split(/[-_]/)[0];
-  const code = { nb: 'no', nn: 'no', gre: 'el', eng: 'en', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr' }[said] || said;
+  const code = { nb: 'no', nn: 'no', gre: 'el', eng: 'en', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', ara: 'ar', heb: 'he', fas: 'fa', per: 'fa', urd: 'ur', yid: 'yi' }[said] || said;
   const by = Object.entries(NAMES).find(([, l]) => l === code);
-  story.lang = !said ? t.lang : t.none ? code : by ? declared(by[0], t.lang) : /^(?:grc|el|zh)$/.test(code) ? t.lang : code;
+  story.lang = !said || said === 'und' ? t.lang : t.none ? code : by ? declared(by[0], t.lang) : /^(?:grc|el|zh)$/.test(code) ? t.lang : code;
   const every = [...story.blocks.flatMap((b) => [b, ...(b.cap ? [{ get runs() { return b.cap; }, set runs(v) { b.cap = v; } }] : []), ...(b.rows || []).flat()]), ...[...story.notes.values()].flat()];
   const signs = text.match(/["“”„«»]/g) || [];
   const typedOut = signs.filter((c) => c === '"').length > 0.5 * signs.length || (text.match(/(?<=\p{L})'(?=\p{L})/gu) || []).length > (text.match(/(?<=\p{L})’(?=\p{L})/gu) || []).length;
