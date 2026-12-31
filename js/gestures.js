@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './anim.js';
 import { DEG, _m } from './reader-common.js';
+import { pencilWriting, stopPencilWriting } from './sounds.js';
 
 // A finger on the page block's own edge, or up to this far beyond the page (cm), takes the page's outer edge.
 const EDGE_BEYOND = 2.5;
@@ -118,6 +119,7 @@ export class Gestures {
       if (this.drawing && this.drawing.mode === 'follow') this.followEnd(false);
       if (this.gesture && this.gesture.mode === 'catch') this.brakeAll(false);
       if (this.drawing) {
+        if (this.drawing.tool === 'pencil') stopPencilWriting();
         this.ink.cancel();
         this.drawing = null;
       }
@@ -171,7 +173,8 @@ export class Gestures {
           this.drawing = { mode: 'follow', leaf: hit.leaf, front: hit.front, page: hit.page, pen, id: e.pointerId };
         } else {
           this.ink.begin(hit.page, this.tool, hit.u, hit.v, penPressure(e), penTilt(e));
-          this.drawing = { mode: 'ink', leaf: hit.leaf, front: hit.front, page: hit.page, pen, id: e.pointerId };
+          this.drawing = { mode: 'ink', tool: this.tool, leaf: hit.leaf, front: hit.front, page: hit.page, pen, id: e.pointerId };
+          if (this.tool === 'pencil') pencilWriting();
         }
         this.app.ui.writing();
         this.app.invalidate();
@@ -274,12 +277,17 @@ export class Gestures {
       if (e.pointerId !== this.drawing.id) return;
       // the Pencil reports at 240 Hz; take every sample the browser coalesced into this event
       const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+      let wrote = false;
       for (const ev of evs.length ? evs : [e]) {
         const hit = this.hitPage(ev.clientX, ev.clientY);
         if (!hit || hit.leaf !== this.drawing.leaf || hit.front !== this.drawing.front) continue;
         if (this.drawing.mode === 'erase') this.ink.eraseAt(hit.page, hit.u, hit.v);
-        else if (hit.page === this.drawing.page) this.ink.extend(hit.u, hit.v, penPressure(ev), penTilt(ev));
+        else if (hit.page === this.drawing.page) {
+          this.ink.extend(hit.u, hit.v, penPressure(ev), penTilt(ev));
+          wrote = true;
+        }
       }
+      if (wrote && this.drawing.tool === 'pencil') pencilWriting();
       // draw a little ahead, to where the Pencil is predicted to be next (where the browser says)
       if (this.drawing.mode === 'ink' && e.getPredictedEvents) {
         const pred = [];
@@ -392,6 +400,7 @@ export class Gestures {
       const only = this.tapOnly && p && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8 && (e.timeStamp || performance.now()) - p.t0 < this.app.tapMs;
       if (this.drawing.mode === 'ink') {
         const spot = e.type !== 'pointercancel' && !only && this.noteSpot(p, e);
+        if (this.drawing.tool === 'pencil') stopPencilWriting();
         only || spot ? this.ink.cancel() : this.ink.end();
         if (spot) {
           this.drawing = null;
@@ -572,23 +581,17 @@ export class Gestures {
 
   wheel(e) {
     if (!this.active || this.phase !== 'reading' || this.aside) return;
-    if (e.ctrlKey || e.metaKey) {
+    if (this.app.wheelMode === 'zoom' || e.ctrlKey || e.metaKey) {
       const z0 = this.zoomTarget;
       this.zoomAround(e.clientX, e.clientY, z0, this.zoomStep(Math.exp(-this.wheelZoom(e))), this.panTarget.clone());
       this.app.invalidate();
       return;
     }
-    if (this.zoomed) {
-      const wpp = this.worldPerPx(this.zoomTarget) * (e.deltaMode === 1 ? 40 : 1);
-      this.panTarget.x += e.deltaX * wpp;
-      this.panTarget.y -= e.deltaY * wpp;
-      this.clampPan();
-      this.seen();
-      this.app.invalidate();
-      return;
-    }
     const now = performance.now();
-    this.wheelAcc = (this.wheelAcc || 0) + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
+    const scale = e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 800 : 1;
+    const dx = e.deltaX * scale;
+    const dy = e.deltaY * scale;
+    this.wheelAcc = (this.wheelAcc || 0) + (Math.abs(dx) > Math.abs(dy) ? dx : dy);
     clearTimeout(this.wheelReset);
     this.wheelReset = setTimeout(() => (this.wheelAcc = 0), 200);
     if (now - (this.wheelLast || 0) < 380) return;

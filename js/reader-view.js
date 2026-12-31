@@ -7,6 +7,8 @@ import { clamp, lerp } from './anim.js';
 import { NARC, STATIONS } from './block.js';
 import { FLAG } from './markers.js';
 import { DEG } from './reader-common.js';
+import { firstInside } from './leaves.js';
+import { playPageTurn } from './sounds.js';
 
 const ROOM = { side: 8, top: 10, bottom: 8 }; // px round a page alone
 const WORTH = 1.3; // one page has to come out this much larger, or both stay
@@ -208,6 +210,7 @@ export class View {
 
   /** A leaf goes over by itself, or is let go to: the view goes with it to the page it uncovers. */
   turning(fl) {
+    playPageTurn();
     if (this.zoomed) {
       // (both pages whole before you: the view stays as it is)
       if (!this.solo && this.whole) return void (this.cameFrom = null);
@@ -266,7 +269,12 @@ export class View {
   comeTo(dir, side, was, same = this.alone > 0) {
     const l = this.cameFrom;
     this.cameFrom = was;
-    if (l && l.s === this.ahead && (!same || l.side === side)) {
+    if (this.app.zoomTurnMode === 'keep') {
+      const pages = this.spreadPages(this.ahead);
+      const page = (side ? pages.right : pages.left) || pages.left || pages.right;
+      if (page === firstInside(this.d.from) || page === this.d.pages) this.toSpot({ ...was, side });
+      else this.app.invalidate();
+    } else if (l && l.s === this.ahead && (!same || l.side === side)) {
       this.toSpot(l);
       this.toLines(l.side, this.ahead, null, true);
     } else this.arrive(this.meta.rtl ? -dir : dir, side);

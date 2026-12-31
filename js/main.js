@@ -32,6 +32,7 @@ import { PaperMaps } from './papermaps.js';
 import { resetBook } from './textbook.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
 import { clamp, lerp } from './anim.js';
+import { setSoundVolumes } from './sounds.js';
 
 const DEG = Math.PI / 180;
 const BIN_DAYS = 30;
@@ -53,6 +54,12 @@ function setPref(key, value) {
     localStorage.setItem('folio.' + key, value);
   } catch {}
 }
+
+function savedVolume(key) {
+  const value = Number(pref(key, '100'));
+  return Number.isFinite(value) ? clamp(Math.round(value), 0, 100) : 100;
+}
+const soundGain = (position) => (position === 0 ? 0 : Math.pow(10, (position - 100) / (100 / 3)));
 
 /**
  * A font face that failed to load (a hiccup while the offline cache was filling, say) stays failed for the
@@ -109,6 +116,11 @@ class App {
     this.libraryPaper = loadLibraryPaper(); // the paper of every book that hasn't one of its own
     this.livingWear = loadLivingWear(); // books wear as you read them (an option in Settings)
     this.strongThrough = loadStrongThrough(); // the other side's print shows more than it would (another)
+    this.wheelMode = ['zoom', 'pages'].includes(pref('wheelMode', 'zoom')) ? pref('wheelMode', 'zoom') : 'zoom';
+    this.zoomTurnMode = ['auto', 'keep'].includes(pref('zoomTurnMode', 'auto')) ? pref('zoomTurnMode', 'auto') : 'auto';
+    this.bookSoundVolume = savedVolume('bookSoundVolume');
+    this.writingSoundVolume = savedVolume('writingSoundVolume');
+    setSoundVolumes({ book: soundGain(this.bookSoundVolume), writing: soundGain(this.writingSoundVolume) });
     this.handledCache = new WeakMap();
     this.theme = WALLS.some((w) => w.key === pref('theme', 'light')) ? pref('theme', 'light') : 'light';
     this.dirty = 3;
@@ -568,7 +580,30 @@ class App {
     this.strongThrough = !!on;
     saveStrongThrough(this.strongThrough);
     if (this.reader.isOpen) this.reader.applyPaper();
+  }
+
+  setWheelMode(mode) {
+    if (!['zoom', 'pages'].includes(mode)) throw new RangeError(`Unknown wheel mode: ${mode}`);
+    this.wheelMode = mode;
+    setPref('wheelMode', mode);
     this.invalidate();
+  }
+
+  setZoomTurnMode(mode) {
+    if (!['auto', 'keep'].includes(mode)) throw new RangeError(`Unknown zoomed page-turn mode: ${mode}`);
+    this.zoomTurnMode = mode;
+    setPref('zoomTurnMode', mode);
+  }
+
+  setSoundVolume(group, position) {
+    if (!['book', 'writing'].includes(group)) throw new RangeError(`Unknown sound group: ${group}`);
+    const value = Number(position);
+    if (!Number.isFinite(value)) throw new RangeError(`Invalid ${group} sound volume: ${position}`);
+    const level = clamp(Math.round(value), 0, 100);
+    const key = group === 'book' ? 'bookSoundVolume' : 'writingSoundVolume';
+    this[key] = level;
+    setPref(key, String(level));
+    setSoundVolumes({ book: soundGain(this.bookSoundVolume), writing: soundGain(this.writingSoundVolume) });
   }
 
   /**

@@ -20,7 +20,10 @@ export const slider = ({ k, min, max, step, value, name, from = '', to = '', cls
   `<div class="sl">${ICON[from] || from}<span class="tk ${cls}"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${esc(name)}" title="${esc(name)}" style="--v:${((value - min) / (max - min || 1)).toFixed(4)};${style}"></span>${ICON[to] || to}</div>`;
 
 /** Tick one of a set. */
-export const choose = (box, attr, key, state = 'aria-checked') => box.querySelectorAll(`[data-${attr}]`).forEach((b) => b.setAttribute(state, String(b.dataset[attr] === String(key))));
+export const choose = (box, attr, key, state = 'aria-checked') => {
+  const dataKey = attr.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+  box.querySelectorAll(`[data-${attr}]`).forEach((b) => b.setAttribute(state, String(b.dataset[dataKey] === String(key))));
+};
 
 /** Keys typed into a field are the field's; Enter leaves it (or does `enter`). */
 export function typing(field, enter = () => field.blur()) {

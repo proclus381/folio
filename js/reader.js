@@ -26,6 +26,7 @@ import { Pages } from './pages.js';
 import { Turning } from './turning.js';
 import { Gestures } from './gestures.js';
 import { View } from './reader-view.js';
+import { playBookClose, playBookOpen } from './sounds.js';
 import { Words } from './words.js';
 import { Notes } from './note.js';
 import { Thumbs } from './thumbs.js';
@@ -147,6 +148,7 @@ export class Reader {
   /** `at`: open at this page instead of where you left off (a flag, the contents); your place is kept. */
   async open(entry, { at = null } = {}) {
     if (this.active) return;
+    playBookOpen();
     const app = this.app;
     if (app.lexicon.alone && app.reader === this) app.lexicon.drop(); // (the desk is for this one now)
     this.entry = entry;
@@ -279,6 +281,7 @@ export class Reader {
   close() {
     if (!this.active || this.phase === 'closing') return;
     if (this.aside && this.app.lexicon.on) return this.app.lexicon.putAway(); // (that first)
+    playBookClose();
     this.showShelf(true);
     // whatever is in the air lands where it was going (a leaf in your hand, on the nearer side)
     this.lifted = null;

@@ -8,6 +8,7 @@ import { BlockShape, NARC, NLAY, layer, layerOf } from './block.js';
 import { NN } from './airleaf.js';
 import { Jump, jumpTime } from './jump.js';
 import { Leaf } from './leaf.js';
+import { playPageTurn } from './sounds.js';
 
 const TURN = 0.82; // s: a page turned by a tap
 const MOST = 4; // leaves in the air at once from quick taps or swipes
@@ -310,10 +311,12 @@ export class Turning {
       for (let i = 0; i < count; i++) {
         const k = dir > 0 ? s0 + i : s0 - 1 - i;
         this.flights.push(this.flight(k, dir, count > 1 ? 'fan' : 'auto', { age: -i * gap, dur: count > 1 ? 0.52 : TURN, curl: uncurled(count > 1 ? -0.25 : -0.3, 0.6) }));
+        playPageTurn();
       }
       this.app.invalidate();
       return;
     }
+    playPageTurn();
     const { tp, leaves } = this.d;
     const shapeAt = (s) => {
       const b = new BlockShape(this.d);

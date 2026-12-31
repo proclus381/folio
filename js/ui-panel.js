@@ -341,6 +341,19 @@ export class PanelUI {
          <section><h3>Paper</h3><div id="pe-lib"></div></section>
          <section><div class="line"><span>Wears as you read</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="Books wear as you read them"></button></div>
          <div class="line"><span>Strong shine-through</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="The other side’s print shows through more strongly"></button></div></section>
+         <section><h3>Mouse wheel</h3><div class="seg" id="st-wheel" role="radiogroup" aria-label="Mouse wheel">
+           <button type="button" role="radio" data-wheel="zoom" aria-checked="${app.wheelMode === 'zoom'}">Zoom at pointer</button>
+           <button type="button" role="radio" data-wheel="pages" aria-checked="${app.wheelMode === 'pages'}">Turn pages</button>
+         </div></section>
+         <section><h3>Sound volume</h3><div class="line"><span>Book Sounds</span></div>
+           ${slider({ k: 'bookSoundVolume', min: 0, max: 100, step: 1, value: app.bookSoundVolume, name: 'Book Sounds' })}
+           <div class="line"><span>Writing Sounds</span></div>
+           ${slider({ k: 'writingSoundVolume', min: 0, max: 100, step: 1, value: app.writingSoundVolume, name: 'Writing Sounds' })}
+         </section>
+         <section><h3>Zoomed page turns</h3><div class="seg" id="st-zoom-turn" role="radiogroup" aria-label="Zoomed page turns">
+           <button type="button" role="radio" data-zoom-turn="auto" aria-checked="${app.zoomTurnMode === 'auto'}">Move to page start/end</button>
+           <button type="button" role="radio" data-zoom-turn="keep" aria-checked="${app.zoomTurnMode === 'keep'}">Keep zoomed position</button>
+         </div></section>
          <section><h3>New books</h3><div class="kinds" id="st-bind" role="radiogroup" aria-label="Binding for new books">${this.kinds(defaultBinding(), '#6b2238')}</div></section>
          <section><div class="line"><span>Storage</span><span class="quiet" id="st-storage"></span></div><div class="meter"><i id="st-bar"></i></div><div class="line" style="margin-top:6px"><span>Backup</span><span style="display:flex"><button type="button" class="ib" id="st-save" aria-label="Save everything in one file" title="Save everything in one file"${app.metas.length ? '' : ' disabled'}>${ICON.keep}</button><button type="button" class="ib" id="st-back" aria-label="Bring a backup back" title="Bring a backup back">${ICON.restore}</button></span></div><p class="quiet" id="st-keep" hidden>Add Folio to the Home Screen to keep your books safe.</p></section>
          ${wantsDesktop() ? `<section><div class="line"><span>Desktop app</span><a class="ib" id="st-desktop" href="${DESKTOP}" target="_blank" rel="noopener" aria-label="Download the desktop app" title="Download the desktop app">${ICON.desktop}</a></div></section>` : ''}
@@ -359,6 +372,27 @@ export class PanelUI {
       app.setStrongThrough(!app.strongThrough);
       through.setAttribute('aria-checked', String(app.strongThrough));
     });
+    const wheel = body.querySelector('#st-wheel');
+    wheel.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-wheel]');
+      if (!b) return;
+      app.setWheelMode(b.dataset.wheel);
+      choose(wheel, 'wheel', app.wheelMode);
+    });
+    const zoomTurn = body.querySelector('#st-zoom-turn');
+    zoomTurn.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-zoom-turn]');
+      if (!b) return;
+      app.setZoomTurnMode(b.dataset.zoomTurn);
+      choose(zoomTurn, 'zoom-turn', app.zoomTurnMode);
+    });
+    for (const group of ['book', 'writing']) {
+      const input = body.querySelector(`[data-k="${group}SoundVolume"]`);
+      input.addEventListener('input', () => {
+        app.setSoundVolume(group, input.value);
+        fill(input);
+      });
+    }
     body.querySelector('#st-save').addEventListener('click', () => app.backUp());
     body.querySelector('#st-back').addEventListener('click', () => $('backup-input').click());
     const bind = body.querySelector('#st-bind');
