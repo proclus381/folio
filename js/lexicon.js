@@ -23,6 +23,7 @@ import { isGreek } from './dict/greek.js';
 import * as library from './dict/library.js';
 import { Searcher } from './dict/search.js';
 import { Volume } from './dict/volume.js';
+import { tr } from './lang.js';
 import { fromOf, onRight } from './leaves.js';
 import { reliefOf } from './paper.js';
 import { OpenBook } from './openbook.js';
@@ -694,7 +695,7 @@ export class Lexicon {
       if (at && asked()) await this.painted(at, came ? 3000 : 120);
       if (!asked()) at = null;
     } catch (e) {
-      if (e.name !== 'AbortError') app.ui.toast(e.full ? e.message : e.status ? e.message : navigator.onLine === false || /fetch|network|load/i.test(e.message) ? 'No connection' : e.message, 4000);
+      if (e.name !== 'AbortError') app.ui.toast(tr(e.full ? e.message : e.status ? e.message : navigator.onLine === false || /fetch|network|load/i.test(e.message) ? 'No connection' : e.message), 4000);
       return false;
     }
     if (!at) return false;
@@ -796,7 +797,7 @@ export class Lexicon {
     const { ui } = this.app;
     if (this.searcher?.dict.id !== dict.id) {
       this.searcher?.leave();
-      this.searcher = new Searcher(dict, this.head, () => (this.reader.markFinds(), ui.onText()), (e) => ui.toast(navigator.onLine === false || /fetch|network|load/i.test(e.message) ? 'No connection' : e.message, 4000));
+      this.searcher = new Searcher(dict, this.head, () => (this.reader.markFinds(), ui.onText()), (e) => ui.toast(tr(navigator.onLine === false || /fetch|network|load/i.test(e.message) ? 'No connection' : e.message), 4000));
     }
     this.search = this.searcher.look(q, { vol: this.entry.vol, n: this.reader.pageHere() });
   }

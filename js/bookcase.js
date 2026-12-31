@@ -10,6 +10,7 @@
 // what is out of focus is drawn small.
 
 import * as THREE from 'three';
+import { tr } from './lang.js';
 import { clamp, lerp, smoothDamp, smoothstep } from './anim.js';
 import { makeSkin } from './binding.js';
 import { SHELF_SCALE as S } from './book3d.js';
@@ -183,7 +184,7 @@ export class Bookcase {
     this.titles = sibs.map((n) => ({ id: `~${n.key}`, title: this.nameOf(n) }));
   }
   nameOf(n) {
-    return n.up ? bare(n.name) || 'Shelf' : 'Library';
+    return n.up ? bare(n.name) || tr('Shelf') : tr('Library');
   }
 
   /** One of them: its frame, and what goes on which board. */

@@ -4,6 +4,7 @@ import { ICON, nameIt } from './icons.js';
 import { sectionsOf } from './arrange.js';
 import { bare, folders, partsOf, way, within } from './places.js';
 import { fromOf, pageOf, readTo } from './leaves.js';
+import { LANGS, chosen, tr } from './lang.js';
 import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './binding.js';
 import { GSM_RANGE, PAPER_ORDER, PAPER_TYPES, fullSettings } from './paper.js';
 import { SPINES } from './stamping.js';
@@ -19,9 +20,9 @@ const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined
 const read = (m) => (m.pages ? Math.min(100, Math.round((100 * readTo(m)) / m.pages)) : 0);
 
 /** A bin that asks before it acts: ✓ does it, × doesn't. */
-const binRow = (act, name, sure) => `<div class="confirm" data-ask="${act}">
-  <button type="button" class="btn" data-act="${act}" aria-label="${name}" title="${name}">${ICON.trash}</button>
-  <button type="button" class="btn red" data-act="${act}-yes" aria-label="${sure}" title="${sure}" hidden>${ICON.trash}${ICON.check}</button>
+const binRow = (act, name, sure) => tr`<div class="confirm" data-ask="${act}">
+  <button type="button" class="btn" data-act="${act}" aria-label="${tr(name)}" title="${tr(name)}">${ICON.trash}</button>
+  <button type="button" class="btn red" data-act="${act}-yes" aria-label="${tr(sure)}" title="${tr(sure)}" hidden>${ICON.trash}${ICON.check}</button>
   <button type="button" class="btn" data-act="${act}-no" aria-label="Keep it" hidden>${ICON.close}</button></div>`;
 function ask(body, act, go) {
   const row = body.querySelector(`[data-ask="${act}"]`);
@@ -58,7 +59,7 @@ export class PanelUI {
     this.closePopovers();
     this.panelMode = mode;
     this.panel.dataset.side = mode === 'index' || mode === 'book' || mode === 'bin' ? 'left' : 'right';
-    this.panel.setAttribute('aria-label', name || 'About this book');
+    this.panel.setAttribute('aria-label', name || tr('About this book'));
     this.panel.toggleAttribute('data-bare', !name && !tools);
     $('panel-name').hidden = tools.includes('class="find"');
     $('panel-name').textContent = name;
@@ -97,17 +98,17 @@ export class PanelUI {
     const body = this.openPanel(
       'index',
       books(metas.length),
-      `<div class="confirm" id="bulk-confirm" style="margin:4px 0 12px" hidden><button type="button" class="btn red" data-act="yes" aria-label="Delete them">${ICON.trash}<b class="count"></b>${ICON.check}</button><button type="button" class="btn" data-act="no" aria-label="Keep them">${ICON.close}</button></div>
+      tr`<div class="confirm" id="bulk-confirm" style="margin:4px 0 12px" hidden><button type="button" class="btn red" data-act="yes" aria-label="Delete them">${ICON.trash}<b class="count"></b>${ICON.check}</button><button type="button" class="btn" data-act="no" aria-label="Keep them">${ICON.close}</button></div>
        <ul class="rows books" id="found-folders" hidden></ul>
        <ul class="rows books" id="all-books">${metas
          .map((m) => {
            const s = spineSize(app, m);
            const p = read(m);
-           return `<li><button type="button" data-id="${esc(m.id)}" class="${cur && cur.id === m.id ? 'here' : ''}"><span class="tick" aria-hidden="true">${ICON.check}</span><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${p ? `<span class="ring" style="--p:${p}" role="img" aria-label="${p} percent read"></span>` : ''}</button></li>`;
+           return `<li><button type="button" data-id="${esc(m.id)}" class="${cur && cur.id === m.id ? 'here' : ''}"><span class="tick" aria-hidden="true">${ICON.check}</span><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${p ? tr`<span class="ring" style="--p:${p}" role="img" aria-label="${p} percent read"></span>` : ''}</button></li>`;
          })
          .join('')}</ul>
        <div id="to-bin" class="to-bin" hidden><button type="button" class="btn" data-act="bin" aria-label="Removed books" title="Removed books">${ICON.trash}<b></b></button></div>`,
-      `${field('f-books', 'Search your books')}<button type="button" class="ib" data-act="delete" aria-label="Delete the ticked books" title="Delete the ticked books" hidden>${ICON.trash}<b class="count"></b></button>
+      tr`${field('f-books', 'Search your books')}<button type="button" class="ib" data-act="delete" aria-label="Delete the ticked books" title="Delete the ticked books" hidden>${ICON.trash}<b class="count"></b></button>
        <label class="ib onto" data-act="onto" title="Onto a shelf" hidden>${ICON.shelf}<select id="f-onto" aria-label="Put the ticked books on a shelf"></select></label>
        <button type="button" class="ib" data-act="all" aria-label="Tick all" title="Tick all" hidden>${ICON.all}</button>
        <button type="button" class="ib" data-act="select" aria-label="Tick several" title="Tick several" aria-pressed="false">${ICON.select}</button>`,
@@ -200,7 +201,7 @@ export class PanelUI {
       sync();
     });
     const onto = $('f-onto');
-    onto.innerHTML = `<option value="" selected disabled hidden></option>${app.shelves.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}<option value="__new">New shelf</option><option value="__none">On no shelf</option>`;
+    onto.innerHTML = tr`<option value="" selected disabled hidden></option>${app.shelves.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}<option value="__new">New shelf</option><option value="__none">On no shelf</option>`;
     onto.addEventListener('change', () => {
       const v = onto.value;
       const some = metas.filter((m) => picked.has(m.id));
@@ -241,11 +242,11 @@ export class PanelUI {
     if (!gone.length) return this.openIndex();
     const body = this.openPanel(
       'bin',
-      'Bin',
+      tr('Bin'),
       `<ul class="rows books">${gone
         .map((m) => {
           const s = spineSize(app, m);
-          return `<li><button type="button" data-id="${esc(m.id)}" aria-label="Bring back ${esc(m.title)}"><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${ICON.undo}</button></li>`;
+          return tr`<li><button type="button" data-id="${esc(m.id)}" aria-label="Bring back ${esc(m.title)}"><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${ICON.undo}</button></li>`;
         })
         .join('')}</ul><section>${binRow('empty', 'Delete them for good', 'Delete them for good')}</section>`,
     );
@@ -269,7 +270,7 @@ export class PanelUI {
     const s = app.shelves.find((x) => x.id === row.shelfId);
     if (!s) {
       // the books that stand on no shelf yet: they can be given one
-      const body = this.openPanel('shelf', row.label || 'On no shelf', `<div class="card with"><input id="f-new" placeholder="New shelf" aria-label="Name of a new shelf" autocomplete="off" enterkeyhint="done"><button type="button" class="ib" data-act="create" aria-label="Make the shelf">${ICON.plus}</button></div>`);
+      const body = this.openPanel('shelf', row.label || tr('On no shelf'), tr`<div class="card with"><input id="f-new" placeholder="New shelf" aria-label="Name of a new shelf" autocomplete="off" enterkeyhint="done"><button type="button" class="ib" data-act="create" aria-label="Make the shelf">${ICON.plus}</button></div>`);
       const f = body.querySelector('#f-new');
       const make = () => {
         const v = f.value.trim();
@@ -286,8 +287,8 @@ export class PanelUI {
     const body = this.openPanel(
       'shelf',
       s.name,
-      `<section><div class="card"><input id="f-shelf-name" value="${esc(s.name)}" aria-label="The shelf's name" autocomplete="off" enterkeyhint="done"></div></section>
-       ${tree.length ? `<section><h3>Folders</h3><div class="card tree">${tree.map((x, k) => `<div class="branch" style="--d:${x.depth}"><input data-k="${k}" value="${esc(x.name)}" placeholder="–" aria-label="${esc(x.path.join(', '))}: its name" autocomplete="off" enterkeyhint="done"><button type="button" class="n" data-go="${k}" aria-label="Go to ${esc(x.name)}">${x.count}${ICON.right}</button></div>`).join('')}</div></section>` : ''}
+      tr`<section><div class="card"><input id="f-shelf-name" value="${esc(s.name)}" aria-label="The shelf's name" autocomplete="off" enterkeyhint="done"></div></section>
+       ${tree.length ? tr`<section><h3>Folders</h3><div class="card tree">${tree.map((x, k) => tr`<div class="branch" style="--d:${x.depth}"><input data-k="${k}" value="${esc(x.name)}" placeholder="–" aria-label="${esc(x.path.join(', '))}: its name" autocomplete="off" enterkeyhint="done"><button type="button" class="n" data-go="${k}" aria-label="Go to ${esc(x.name)}">${x.count}${ICON.right}</button></div>`).join('')}</div></section>` : ''}
        <section><ul class="rows checks">${[...app.metas]
          .sort(byTitle)
          .map((m) => `<li><label><input type="checkbox" data-id="${esc(m.id)}"${m.shelf === s.id ? ' checked' : ''}><span class="tick" aria-hidden="true">${ICON.check}</span><span class="w">${esc(m.title)}</span>${m.shelf && m.shelf !== s.id ? `<span class="n">${esc(nameOf(m.shelf))}</span>` : ''}</label></li>`)
@@ -335,15 +336,16 @@ export class PanelUI {
     const app = this.app;
     const body = this.openPanel(
       'settings',
-      'Settings',
-      `<div class="seg" role="tablist"><button type="button" role="tab" data-tab="app" aria-label="Settings">${ICON.settings}</button><button type="button" role="tab" data-tab="help" aria-label="How to">${ICON.help}</button></div>
+      tr('Settings'),
+      tr`<div class="seg" role="tablist"><button type="button" role="tab" data-tab="app" aria-label="Settings">${ICON.settings}</button><button type="button" role="tab" data-tab="help" aria-label="How to">${ICON.help}</button></div>
        <div data-pane="app">
          <section><h3>Paper</h3><div id="pe-lib"></div></section>
          <section><div class="line"><span>Wears as you read</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="Books wear as you read them"></button></div>
          <div class="line"><span>Strong shine-through</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="The other side’s print shows through more strongly"></button></div></section>
          <section><h3>New books</h3><div class="kinds" id="st-bind" role="radiogroup" aria-label="Binding for new books">${this.kinds(defaultBinding(), '#6b2238')}</div></section>
+         <section><div class="line"><span>Language</span><div class="seg" id="st-lang" role="radiogroup" aria-label="Language">${LANGS.map(([k, name]) => `<button type="button" role="radio" data-lang="${k}" aria-checked="${k === chosen}">${tr(name)}</button>`).join('')}</div></div></section>
          <section><div class="line"><span>Storage</span><span class="quiet" id="st-storage"></span></div><div class="meter"><i id="st-bar"></i></div><div class="line" style="margin-top:6px"><span>Backup</span><span style="display:flex"><button type="button" class="ib" id="st-save" aria-label="Save everything in one file" title="Save everything in one file"${app.metas.length ? '' : ' disabled'}>${ICON.keep}</button><button type="button" class="ib" id="st-back" aria-label="Bring a backup back" title="Bring a backup back">${ICON.restore}</button></span></div><p class="quiet" id="st-keep" hidden>Add Folio to the Home Screen to keep your books safe.</p></section>
-         ${wantsDesktop() ? `<section><div class="line"><span>Desktop app</span><a class="ib" id="st-desktop" href="${DESKTOP}" target="_blank" rel="noopener" aria-label="Download the desktop app" title="Download the desktop app">${ICON.desktop}</a></div></section>` : ''}
+         ${wantsDesktop() ? tr`<section><div class="line"><span>Desktop app</span><a class="ib" id="st-desktop" href="${DESKTOP}" target="_blank" rel="noopener" aria-label="Download the desktop app" title="Download the desktop app">${ICON.desktop}</a></div></section>` : ''}
        </div>
        <div data-pane="help">${HOW}</div>`,
     );
@@ -368,11 +370,15 @@ export class PanelUI {
       setDefaultBinding(b.dataset.material);
       choose(bind, 'material', b.dataset.material);
     });
+    body.querySelector('#st-lang').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lang]');
+      if (b && b.dataset.lang !== chosen) app.setLang(b.dataset.lang);
+    });
     const { storage } = navigator;
     Promise.all([storage && storage.estimate ? storage.estimate() : null, storage && storage.persisted ? storage.persisted() : null])
       .then(([est, kept]) => {
         if (est && est.usage != null) {
-          body.querySelector('#st-storage').textContent = est.quota ? `${bytes(est.usage)} of ${bytes(est.quota)}` : bytes(est.usage);
+          body.querySelector('#st-storage').textContent = est.quota ? tr('{0} of {1}', bytes(est.usage), bytes(est.quota)) : bytes(est.usage);
           if (est.quota) body.querySelector('#st-bar').style.width = `${Math.max(1, (100 * est.usage) / est.quota).toFixed(1)}%`;
         }
         // (the one thing that has to be said: the browser may clear it all unless the app is on the Home Screen)
@@ -411,8 +417,8 @@ export class PanelUI {
     const pos = (k, v) => (k === 'gsm' ? Math.log(v / g0) / Math.log(g1 / g0) : v);
     const val = (k, p) => (k === 'gsm' ? Math.round(g0 * Math.pow(g1 / g0, p)) : Math.round(p * 100) / 100);
     const said = (k) => (k === 'gsm' ? `${Math.round(s.gsm)} g` : '');
-    const row = (k, name) => slider({ k, min: 0, max: 1, step: 0.005, value: pos(k, s[k]), name, from: `<span>${name}</span>`, to: `<span data-v="${k}">${said(k)}</span>` }).replace('</span><span data-v', `<i style="left:calc(13px + (100% - 26px) * ${pos(k, own[k]).toFixed(4)})"></i></span><span data-v`);
-    host.innerHTML = `<div class="papers" role="radiogroup" aria-label="Paper">${all.map((k) => `<button type="button" role="radio" data-ptype="${k}" aria-checked="${k === s.type}"><span class="pic" style="${PAPER_ORDER.includes(k) ? tile('papers', PAPER_ORDER.indexOf(k), PAPER_ORDER.length) : tile('skins', SKIN_TILES.indexOf(k), SKIN_TILES.length).replace(/100%;/, 'auto;')}"></span><small>${PAPER_TYPES[k].label}</small></button>`).join('')}
+    const row = (k, name) => slider({ k, min: 0, max: 1, step: 0.005, value: pos(k, s[k]), name, from: `<span>${tr(name)}</span>`, to: `<span data-v="${k}">${said(k)}</span>` }).replace('</span><span data-v', `<i style="left:calc(13px + (100% - 26px) * ${pos(k, own[k]).toFixed(4)})"></i></span><span data-v`);
+    host.innerHTML = tr`<div class="papers" role="radiogroup" aria-label="Paper">${all.map((k) => `<button type="button" role="radio" data-ptype="${k}" aria-checked="${k === s.type}"><span class="pic" style="${PAPER_ORDER.includes(k) ? tile('papers', PAPER_ORDER.indexOf(k), PAPER_ORDER.length) : tile('skins', SKIN_TILES.indexOf(k), SKIN_TILES.length).replace(/100%;/, 'auto;')}"></span><small>${PAPER_TYPES[k].label}</small></button>`).join('')}
       <button type="button" class="ib" data-act="pe-reset" aria-label="${esc(PAPER_TYPES[s.type].label)} as it came" title="${esc(PAPER_TYPES[s.type].label)} as it came" style="justify-self:center;align-self:center">${ICON.reset}</button></div>
       ${row('gsm', 'Weight')}${row('surface', 'Tooth')}${row('sheen', 'Sheen')}${row('shade', 'Shade')}${row('age', 'Age')}${row('wear', 'Wear')}`;
     host.querySelectorAll('input[type="range"]').forEach((f) => {
@@ -454,16 +460,16 @@ export class PanelUI {
     const flags = reading ? [] : flagsOf(meta);
     const nums = new Numbers(meta);
     const { look } = meta;
-    const go = spread ? `Go on reading at page ${nums.name(page)}` : 'Open the book';
+    const go = spread ? tr('Go on reading at page {0}', nums.name(page)) : tr('Open the book');
 
     const body = this.openPanel(
       'details',
       '',
-      `<div class="this-book"><div id="d-cover"></div><div><h1>${esc(meta.title)}</h1>${meta.author ? `<p>${esc(meta.author)}</p>` : ''}</div></div>
+      tr`<div class="this-book"><div id="d-cover"></div><div><h1>${esc(meta.title)}</h1>${meta.author ? `<p>${esc(meta.author)}</p>` : ''}</div></div>
        <div class="goon">${reading ? '' : `<button type="button" class="btn main" data-act="open" aria-label="${go}" title="${go}">${ICON.open}${spread ? nums.name(page) : ''}</button>`}<div class="meter"><i style="width:${read({ ...meta, spread })}%"></i></div><span class="quiet">${reading ? `${nums.name(page)} / ` : ''}${reading ? nums.name(meta.pages) : meta.pages}</span></div>
        <div class="seg" role="tablist" style="margin-top:22px"${reading ? ' hidden' : ''}><button type="button" role="tab" data-tab="reading" aria-label="Contents and marks" title="Contents and marks">${ICON.index}</button><button type="button" role="tab" data-tab="book" aria-label="The book itself" title="The book itself">${ICON.book}</button></div>
        <div data-pane="reading">
-         <section id="d-flags"${flags.length ? '' : ' hidden'}><div class="chips">${flags.map((f) => `<button type="button" class="strip" data-page="${f.page}" aria-label="Bookmark, page ${esc(f.label)}">${esc(f.name || f.label)}</button>`).join('')}</div></section>
+         <section id="d-flags"${flags.length ? '' : ' hidden'}><div class="chips">${flags.map((f) => tr`<button type="button" class="strip" data-page="${f.page}" aria-label="Bookmark, page ${esc(f.label)}">${esc(f.name || f.label)}</button>`).join('')}</div></section>
          <section id="d-marks" hidden></section>
          ${outline.length ? `<section><ul class="rows">${outline.map((o, i) => `<li><button type="button" class="d${Math.min(3, o.depth)}${i === here ? ' here' : ''}" data-page="${o.page || ''}"><span>${esc(o.title)}</span><span class="n">${o.page ? esc(nums.name(o.page)) : ''}</span></button></li>`).join('')}</ul></section>` : ''}
        </div>
@@ -477,8 +483,8 @@ export class PanelUI {
          <section><div class="cloths" role="radiogroup" aria-label="Colour">${this.clothTiles(look)}</div></section>
          <section><div class="kinds" role="radiogroup" aria-label="Bound in">${this.kinds(bindingKind(look), look.cloth)}<div class="confirm" data-ask="material-all"><button type="button" class="btn" data-act="material-all">All books</button><button type="button" class="btn" data-act="material-all-yes" aria-label="Bind all books like this" title="Bind all books like this" hidden>${ICON.check}</button><button type="button" class="btn" data-act="material-all-no" aria-label="Leave them" hidden>${ICON.close}</button></div></div></section>
          <section><div class="covers" id="d-covers"></div></section>
-         ${meta.text ? '' : `<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
-         ${meta.text ? `<section><button type="button" class="more" data-act="type">${ICON.type}<span>Type</span>${ICON.right}</button></section>` : ''}
+         ${meta.text ? '' : tr`<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
+         ${meta.text ? tr`<section><button type="button" class="more" data-act="type">${ICON.type}<span>Type</span>${ICON.right}</button></section>` : ''}
          <section><h3>Paper</h3><div id="pe-book"></div><button type="button" class="btn" data-act="paper-lib"${meta.paper ? '' : ' hidden'}>Like the others</button></section>
          <section><p class="quiet">${esc(meta.fileName || '')}<br>${bytes(meta.size)}, ${meta.turned || meta.pages} pages</p>
            <div class="confirm" style="margin-top:12px"><button type="button" class="btn" data-act="export" aria-label="Export the PDF with its marks" title="Export the PDF with its marks" style="flex:1">${ICON.share}</button><div style="flex:1">${binRow('remove', 'Remove the book', 'Remove it, with its marks')}</div></div></section>
@@ -575,13 +581,13 @@ export class PanelUI {
     const on = [...marks.keys()].filter((p) => marks.get(p).length).sort((a, b) => a - b);
     const box = q('#d-marks');
     box.hidden = !on.length;
-    box.innerHTML = `<div class="chips"><span style="align-self:center;color:var(--text2)">${ICON.mark}</span>${on.slice(0, 300).map((p) => `<button type="button" data-page="${p}" aria-label="Your marks on page ${esc(nums.name(p))}">${esc(nums.name(p))}</button>`).join('')}</div>`;
+    box.innerHTML = `<div class="chips"><span style="align-self:center;color:var(--text2)">${ICON.mark}</span>${on.slice(0, 300).map((p) => tr`<button type="button" data-page="${p}" aria-label="Your marks on page ${esc(nums.name(p))}">${esc(nums.name(p))}</button>`).join('')}</div>`;
   }
 
   /** The colours a binding comes in; one of its own stands first. */
   clothTiles(look) {
     const cloths = [...new Set([look.first, look.cloth])].filter((c) => c && !CLOTHS.includes(c)).concat(CLOTHS);
-    return cloths.map((c) => `<button type="button" role="radio" class="pic cloth" data-cloth="${c}" data-kind="${bindingKind(look)}" style="--c:${c}" aria-checked="${c === look.cloth}" aria-label="${CLOTH_NAMES[c] || 'Its own colour'}" title="${CLOTH_NAMES[c] || 'Its own colour'}"></button>`).join('');
+    return cloths.map((c) => `<button type="button" role="radio" class="pic cloth" data-cloth="${c}" data-kind="${bindingKind(look)}" style="--c:${c}" aria-checked="${c === look.cloth}" aria-label="${CLOTH_NAMES[c] || tr('Its own colour')}" title="${CLOTH_NAMES[c] || tr('Its own colour')}"></button>`).join('');
   }
   cloths(box, look) {
     box.innerHTML = this.clothTiles(look);
@@ -598,13 +604,13 @@ export class PanelUI {
       const t = ++turn;
       const { look } = meta;
       const pics = [];
-      for (const [mode, name] of [['image', meta.text ? 'Its own cover' : "The PDF's first page"], ['cloth', 'Stamped']]) pics.push([`data-cover="${mode}"`, name, look.coverMode === mode, await coverPic(app, meta, { ...look, coverMode: mode }, 104)]);
+      for (const [mode, name] of [['image', tr(meta.text ? 'Its own cover' : "The PDF's first page")], ['cloth', 'Stamped']]) pics.push([`data-cover="${mode}"`, name, look.coverMode === mode, await coverPic(app, meta, { ...look, coverMode: mode }, 104)]);
       const own = await store.getOwnCover(meta.id).catch(() => null);
       const place = document.createElement('span');
       if (own) place.append(await coverPic(app, meta, { ...look, coverMode: 'own' }, 104));
       else place.style.width = pics[1][3].style.width;
       place.insertAdjacentHTML('beforeend', ICON.picture);
-      pics.push([`data-cover="own" class="own${own ? '' : ' empty'}"`, 'A picture of your own', look.coverMode === 'own', place]);
+      pics.push([`data-cover="own" class="own${own ? '' : ' empty'}"`, tr('A picture of your own'), look.coverMode === 'own', place]);
       for (const s of SPINES) pics.push([`data-spine="${s.key}"`, s.label, look.spineStyle === s.key, await spinePic(app, meta, { ...look, spineStyle: s.key }, 104)]);
       if (t !== turn || this.panelMode !== 'details' || !document.contains(box)) return;
       box.replaceChildren(
@@ -640,7 +646,7 @@ export class PanelUI {
       try {
         await app.setOwnCover(meta, file);
       } catch {
-        this.toast(`Can’t read ${file.name}`, 3000);
+        this.toast(tr('Can’t read {0}', file.name), 3000);
         return;
       }
       if (this.panelMode !== 'details' || !document.contains(box)) return;
@@ -696,7 +702,7 @@ export class PanelUI {
 // ------------------------------------------------------------------ how it is done: each with a small drawing
 const draw = (d) => `<svg viewBox="0 0 74 52" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path opacity=".45" d="M37 46c-6-4-17-5-30-3V11c13-2 24-1 30 3 6-4 17-5 30-3v32c-13-2-24-1-30 3zM37 14v32"/>${d}</svg>`;
 const tip = (x, y) => `<circle cx="${x}" cy="${y}" r="5" fill="currentColor" stroke="none"/>`;
-const HOW = `<section><div class="how">
+const HOW = tr`<section><div class="how">
   ${draw(`${tip(61, 29)}<path d="M53 29H33M38 24l-5 5 5 5"/>`)}<span>Swipe, tap a side, or take the page by a corner</span>
   ${draw(`${tip(37, 27)}<circle cx="37" cy="27" r="9.5"/>`)}<span>Tap the middle to show or hide the buttons</span>
   ${draw(`${tip(28, 34)}${tip(46, 20)}<path d="M23 38l-5 4M51 16l5-4"/>`)}<span>Pinch, or tap the text twice</span>
@@ -720,5 +726,5 @@ const HOW = `<section><div class="how">
   ['M', 'Reading glass'],
   ['L', 'Light and room'],
 ]
-  .map(([k, w]) => `<kbd>${k}</kbd><span>${w}</span>`)
+  .map(([k, w]) => `<kbd>${k}</kbd><span>${tr(w)}</span>`)
   .join('')}</section>`;

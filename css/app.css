@@ -711,6 +711,10 @@ input[type='range']::-moz-range-thumb {
   color: var(--text2);
   font-variant-numeric: tabular-nums;
 }
+#st-lang button {
+  flex: auto; /* (words, not signs: each as wide as its own) */
+  padding: 0 12px;
+}
 .seg [aria-checked='true'],
 .seg [aria-selected='true'] {
   background: var(--raised);

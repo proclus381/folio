@@ -1,11 +1,12 @@
 // The catalogue: free libraries searched from inside Folio (catalogue.js). A tap on a text brings it onto the shelf; one that is
 // there already is opened.
 import { ICON } from './icons.js';
+import { lang as LANG, tr } from './lang.js';
 import { clearing, $, esc, field, typing } from './ui-common.js';
 
 let C = null; // (catalogue.js, fetched when it is first wanted)
-const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
-const tongue = (l) => (l === 'grc' ? 'Ancient Greek' : l === 'el' ? 'Greek' : l ? names.of(l) : '');
+const names = new Intl.DisplayNames([LANG === 'zh' ? 'zh-CN' : LANG], { type: 'language', fallback: 'code' });
+const tongue = (l) => (l === 'grc' ? tr('Ancient Greek') : l === 'el' ? tr('Greek') : l ? names.of(l) : '');
 const PAGE = 60;
 const KINDS = { who: 'Author', sub: 'Subject', era: 'Period' }; // … that the filter's icon brings out
 const MOST = { lang: 14, who: 16 }; // so many of a kind to choose from
@@ -16,7 +17,7 @@ export class CatalogueUI {
     this.pop('add-menu', false);
     C ||= await import('./catalogue.js');
     const c = (this.cat ||= { words: '', lib: null, lang: null, who: null, sub: null, era: null, wide: false, jobs: new Map() });
-    const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div>' + Object.entries(KINDS).map(([k, name]) => `<div class="strip" data-k="${k}" role="group" aria-label="${name}" hidden></div>`).join('') + '</div><div class="found"></div>', `${field('f-cat', 'Search free libraries', c.words)}<button type="button" class="ib toggle" id="cat-filter" aria-label="Filters" title="Filters" aria-pressed="false">${ICON.filter}</button>`);
+    const body = this.openPanel('catalogue', tr('Catalogue'), tr`<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div>` + Object.entries(KINDS).map(([k, name]) => `<div class="strip" data-k="${k}" role="group" aria-label="${tr(name)}" hidden></div>`).join('') + '</div><div class="found"></div>', tr`${field('f-cat', tr('Search free libraries'), c.words)}<button type="button" class="ib toggle" id="cat-filter" aria-label="Filters" title="Filters" aria-pressed="false">${ICON.filter}</button>`);
     const input = $('f-cat');
     this.unfilter();
     c.lib = lib; // (all libraries again; the words stay, marked, so that new ones take their place)
@@ -171,7 +172,7 @@ export class CatalogueUI {
   }
 
   catNone(lost = false) {
-    return `<p class="none">${lost ? 'No connection' : 'Nothing found'}</p>`;
+    return `<p class="none">${tr(lost ? 'No connection' : 'Nothing found')}</p>`;
   }
 
   catCount(n) {
@@ -203,8 +204,8 @@ export class CatalogueUI {
     if (!c.wide) return;
     for (const [id, , name] of who) (c.names ||= new Map()).set(id, name);
     fill('who', who, ([id]) => c.names?.get(id) || id);
-    fill('sub', subs, ([x]) => C.SUBJECTS[x], 1);
-    fill('era', eras, ([x]) => C.ERAS[x], 1);
+    fill('sub', subs, ([x]) => tr(C.SUBJECTS[x]), 1);
+    fill('era', eras, ([x]) => tr(C.ERAS[x]), 1);
   }
   unfilter() {
     Object.assign(this.cat, { lang: null, who: null, sub: null, era: null, wide: false });
@@ -212,7 +213,7 @@ export class CatalogueUI {
 
   catRow(row, box) {
     const i = box.rows.push(row) - 1;
-    const about = [row.aka, row.author, tongue(row.lang), row.more && !/^(?:eulogikon|greeklibrary|idealism)$/.test(row.lib) ? `tr. ${row.more}` : row.more, row.volume, row.year, row.no && `no. ${row.no}`].filter(Boolean).join(' · ');
+    const about = [row.aka, row.author, tongue(row.lang), row.more && !/^(?:eulogikon|greeklibrary|idealism)$/.test(row.lib) ? tr('tr. {0}', row.more) : row.more, row.volume, row.year, row.no && tr('no. {0}', row.no)].filter(Boolean).join(' · ');
     const pic = row.lib === 'archive' ? `<span class="pic"><img src="https://archive.org/services/img/${encodeURIComponent(row.key)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '';
     return `<li><button type="button" data-row="${i}" data-src="${esc(C.sourceOf(row))}">${pic}<span class="w"><b>${esc(row.title)}</b><small>${esc(about)}</small></span><span class="state">${this.catState(row)}</span></button></li>`;
   }
@@ -220,8 +221,8 @@ export class CatalogueUI {
   catState(row) {
     const src = C.sourceOf(row);
     const job = this.cat.jobs.get(src);
-    if (job) return `<i class="ring" style="--p:${Math.round(job.p * 100)}" role="progressbar" aria-label="Fetching it"></i>`;
-    return this.app.metas.some((m) => m.source === src) ? `<span role="img" aria-label="On the shelf">${ICON.book}</span>` : `<span role="img" aria-label="Fetch it">${ICON.fetch}</span>`;
+    if (job) return tr`<i class="ring" style="--p:${Math.round(job.p * 100)}" role="progressbar" aria-label="Fetching it"></i>`;
+    return this.app.metas.some((m) => m.source === src) ? tr`<span role="img" aria-label="On the shelf">${ICON.book}</span>` : tr`<span role="img" aria-label="Fetch it">${ICON.fetch}</span>`;
   }
 
   /** A tap: fetch it, stop fetching it, or go to it. */
@@ -250,7 +251,7 @@ export class CatalogueUI {
     } catch (e) {
       if (e.name !== 'AbortError') {
         console.warn('catalogue', src, e);
-        this.toast(e.status === 404 ? `Not to be had: ${row.title}` : navigator.onLine === false || !e.status ? 'No connection' : `${row.title}: ${e.status}`, 4200);
+        this.toast(e.status === 404 ? tr('Not to be had: {0}', row.title) : navigator.onLine === false || !e.status ? tr('No connection') : `${row.title}: ${tr(String(e.status))}`, 4200);
       }
     } finally {
       jobs.delete(src);

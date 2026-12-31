@@ -4,6 +4,7 @@
 import * as library from './dict/library.js';
 import { ICON } from './icons.js';
 import { clamp } from './anim.js';
+import { lang, tr } from './lang.js';
 import { $, clearing, esc, field, typing } from './ui-common.js';
 
 const mb = (d) => `${Math.max(1, Math.round(library.sizeOf(d) / 1e6))} MB`;
@@ -53,7 +54,7 @@ export class DictsUI {
     const { dict, all } = await lexicon.suited(word, r.pickedAround());
     if (r.picked !== picked) return;
     if (dict) return this.lookUpIn(dict, word, b);
-    if (!all.length) return void this.toast((await library.index()).length ? 'No dictionary for this script' : 'No connection', 3000);
+    if (!all.length) return void this.toast(tr((await library.index()).length ? 'No dictionary for this script' : 'No connection'), 3000);
     const fit = all.length > 1 ? all.filter((q) => q.k >= 0.6) : all;
     if (fit.length !== 1) return this.showDicts(all, word);
     const [{ d }] = fit;
@@ -102,7 +103,7 @@ export class DictsUI {
     this.dictWord = word;
     const el = $('dicts');
     const now = this.app.lexicon.on && this.app.lexicon.at ? this.app.lexicon.at.dict.id : null;
-    el.innerHTML = `<ul class="rows cat">${list.map((d) => `<li><button type="button" data-dict="${esc(d.id)}"${d.id === now ? ' class="here"' : ''}><span class="w"><b>${esc(d.label)}</b></span>${here.has(d.id) ? '' : `<small>${mb(d)}</small>`}<span class="state">${here.has(d.id) ? '' : this.dictSign(d)}</span></button></li>`).join('')}</ul><button type="button" class="ib" data-act="all" aria-label="All dictionaries">${ICON.globe}</button>`;
+    el.innerHTML = tr`<ul class="rows cat">${list.map((d) => `<li><button type="button" data-dict="${esc(d.id)}"${d.id === now ? ' class="here"' : ''}><span class="w"><b>${esc(d.label)}</b></span>${here.has(d.id) ? '' : `<small>${mb(d)}</small>`}<span class="state">${here.has(d.id) ? '' : this.dictSign(d)}</span></button></li>`).join('')}</ul><button type="button" class="ib" data-act="all" aria-label="All dictionaries">${ICON.globe}</button>`;
     el.hidden = false;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
@@ -145,18 +146,18 @@ export class DictsUI {
   }
 
   ring(p) {
-    return `<i class="ring" style="--p:${Math.round(p * 100)}" role="progressbar" aria-label="Fetching it"></i>`;
+    return tr`<i class="ring" style="--p:${Math.round(p * 100)}" role="progressbar" aria-label="Fetching it"></i>`;
   }
   dictSign(d) {
     const job = library.jobOf(d);
-    return job ? this.ring(job.p) : `<span role="img" aria-label="Fetch it">${ICON.fetch}</span>`;
+    return job ? this.ring(job.p) : tr`<span role="img" aria-label="Fetch it">${ICON.fetch}</span>`;
   }
 
   // ------------------------------------------------------------------ all of them, and a word to look up
   async openDictionaries() {
     const d = (this.dict ||= { words: '' });
     d.words = '';
-    const body = this.openPanel('dicts', 'Dictionaries', '<div class="found"></div>', field('f-dict', 'Look up a word'));
+    const body = this.openPanel('dicts', tr('Dictionaries'), '<div class="found"></div>', field('f-dict', tr('Look up a word')));
     const input = $('f-dict');
     clearing(input);
     const box = body.querySelector('.found');
@@ -243,8 +244,8 @@ export class DictsUI {
     return [...list].sort((a, b) => row.get(a) - row.get(b)).map((d) => ({ d, here: here.has(d.id), one: here.has(d.id) && alike(d.code) ? this.app.lexicon.defaultOf(d.code) === d.id : null }));
   }
   dictRow({ d, here, one = null, word = '' }) {
-    const about = [d.n.toLocaleString('en'), mb(d)].join(' · ');
-    return `<li${here ? ' class="has"' : ''}><button type="button" data-dict="${esc(d.id)}"${word ? ` data-word="${esc(word)}"` : ''}><span class="w"><b>${esc(d.label)}</b><small>${about}</small></span>${here ? '' : `<span class="state">${this.dictSign(d)}</span>`}</button>${one === null ? '' : `<button type="button" class="ib one" data-one="${esc(d.id)}" aria-pressed="${one}" aria-label="Look words up in this one" title="Look words up in this one">${ICON.one}</button>`}${here ? `<button type="button" class="ib" data-gone="${esc(d.id)}" aria-label="Remove ${esc(d.label)}">${ICON.trash}</button>` : ''}</li>`;
+    const about = [d.n.toLocaleString(lang), mb(d)].join(' · ');
+    return tr`<li${here ? ' class="has"' : ''}><button type="button" data-dict="${esc(d.id)}"${word ? ` data-word="${esc(word)}"` : ''}><span class="w"><b>${esc(d.label)}</b><small>${about}</small></span>${here ? '' : `<span class="state">${this.dictSign(d)}</span>`}</button>${one === null ? '' : tr`<button type="button" class="ib one" data-one="${esc(d.id)}" aria-pressed="${one}" aria-label="Look words up in this one" title="Look words up in this one">${ICON.one}</button>`}${here ? tr`<button type="button" class="ib" data-gone="${esc(d.id)}" aria-label="Remove ${esc(d.label)}">${ICON.trash}</button>` : ''}</li>`;
   }
   /** A tap in the list: open one that is here; fetch it, or stop fetching it; or throw it away. */
   async takeDict(e) {
@@ -294,7 +295,7 @@ export class DictsUI {
       await done;
       again(true);
     } catch (err) {
-      if (err.name !== 'AbortError') this.toast(err.full || err.status ? err.message : 'No connection', 4200);
+      if (err.name !== 'AbortError') this.toast(tr(err.full || err.status ? err.message : 'No connection'), 4200);
       again(false);
     }
   }

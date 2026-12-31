@@ -4,6 +4,7 @@
 import { ICON, nameIt } from './icons.js';
 import { clamp } from './anim.js';
 import { MARKER_COLORS, drawStroke, inkSettings } from './ink.js';
+import { tr } from './lang.js';
 import * as store from './store.js';
 import { firstInside, pageOf } from './leaves.js';
 import { notesOn } from './textmarks.js';
@@ -74,10 +75,10 @@ export class BookUI {
   async copy(text) {
     try {
       await navigator.clipboard.writeText(text);
-      this.toast('Copied', 1200);
+      this.toast(tr('Copied'), 1200);
       return true;
     } catch {
-      this.toast('Could not copy', 2400);
+      this.toast(tr('Could not copy'), 2400);
       return false;
     }
   }
@@ -116,11 +117,11 @@ export class BookUI {
     const page = r.pageHere();
     let here = -1;
     outline.forEach((o, i) => o.page && (meta.rtl ? o.page >= page : o.page <= page + (r.solo ? 0 : 1)) && (here = i));
-    const t = (key, icon, name) => `<button type="button" role="tab" data-tab="${key}" aria-label="${name}" title="${name}">${ICON[icon]}</button>`;
+    const t = (key, icon, name) => `<button type="button" role="tab" data-tab="${key}" aria-label="${tr(name)}" title="${tr(name)}">${ICON[icon]}</button>`;
     const body = this.openPanel(
       'book',
       '',
-      `<div class="meter" id="f-way" hidden><i></i></div>
+      tr`<div class="meter" id="f-way" hidden><i></i></div>
        <div id="f-finds" hidden></div>
        <div id="f-rest">
          <div class="seg" role="tablist">${outline.length ? t('contents', 'index', 'Contents') : ''}${t('pages', 'pages', 'Pages')}${t('notes', 'mark', 'Your notes')}<button type="button" data-act="all" aria-label="All books" title="All books">${ICON.shelf}</button></div>
@@ -162,7 +163,7 @@ export class BookUI {
   /** A dictionary's: all there is in it is a search away. */
   openWords() {
     const { lexicon } = this.app;
-    const body = this.openPanel('book', '', '<div class="meter" id="f-way" hidden><i></i></div><div id="f-finds" hidden></div><div id="f-rest"></div>', field('f-q', 'Search in this dictionary', lexicon.search ? lexicon.search.q : ''));
+    const body = this.openPanel('book', '', '<div class="meter" id="f-way" hidden><i></i></div><div id="f-finds" hidden></div><div id="f-rest"></div>', field('f-q', tr('Search in this dictionary'), lexicon.search ? lexicon.search.q : ''));
     this.panel.setAttribute('aria-label', lexicon.at.dict.label);
     this.readyField(body);
     if (lexicon.search) this.runSearch();
@@ -226,7 +227,7 @@ export class BookUI {
     this.findsGrow = null;
     if (s.dict) keep = false;
     if (!s.hits.length) {
-      box.innerHTML = text.ready && text.empty ? '<p class="quiet">This scan has pictures of its pages, but no words to search.</p>' : '';
+      box.innerHTML = text.ready && text.empty ? tr`<p class="quiet">This scan has pictures of its pages, but no words to search.</p>` : '';
       return;
     }
     // (a dictionary's are counted from where the search began: those before it may still be coming)
@@ -240,7 +241,7 @@ export class BookUI {
     let to = Math.min(s.hits.length, from + AT_ONCE);
     const rows = (a, b) => s.hits.slice(a, b).map((h, k) => row(h, a + k)).join('');
     const top = this.panelBody.scrollTop;
-    box.innerHTML = `<button type="button" class="btn more" aria-label="The ones before">${ICON.up}</button><ul class="rows finds">${rows(from, to)}</ul><i class="end"></i>`;
+    box.innerHTML = tr`<button type="button" class="btn more" aria-label="The ones before">${ICON.up}</button><ul class="rows finds">${rows(from, to)}</ul><i class="end"></i>`;
     const list = box.querySelector('ul');
     const up = box.querySelector('.more');
     const end = box.querySelector('.end');
@@ -307,7 +308,7 @@ export class BookUI {
     if (!on) return;
     const ring = s.dict && !s.over ? `<i class="ring" style="--p:${Math.round(100 * s.done)}"></i>` : '';
     $('find-what').innerHTML = `<span>${esc(s.q)}</span><small>${s.at >= 0 ? `${s.at + 1} / ` : ''}${howMany(s)}</small>${ring}`;
-    nameIt($('find-what'), `${s.q}: ${s.at >= 0 ? `${s.at + 1} of ` : ''}${howMany(s)}`);
+    nameIt($('find-what'), s.at >= 0 ? tr('{0}: {1} of {2}', s.q, s.at + 1, howMany(s)) : `${s.q}: ${howMany(s)}`);
     for (const id of ['find-prev', 'find-next']) $(id).disabled = !s.hits.length;
   }
 
@@ -331,7 +332,7 @@ export class BookUI {
     const now = new Set(r.solo ? [r.pageHere()] : Object.values(r.spreadPages()));
     const parts = [];
     const flags = new Set((r.meta.bookmarks || []).map((s) => pageOf(from, pages, s)));
-    for (let n = firstInside(from); n <= pages; n++) parts.push(`<button type="button" data-page="${n}"${now.has(n) ? ' class="here"' : ''} aria-label="Page ${esc(r.pageName(n))}"><i${flags.has(n) ? ' class="flagged"' : ''}></i>${esc(r.pageName(n))}</button>`);
+    for (let n = firstInside(from); n <= pages; n++) parts.push(tr`<button type="button" data-page="${n}"${now.has(n) ? ' class="here"' : ''} aria-label="Page ${esc(r.pageName(n))}"><i${flags.has(n) ? ' class="flagged"' : ''}></i>${esc(r.pageName(n))}</button>`);
     if (r.meta.rtl) parts.reverse();
     box.innerHTML = parts.join('');
     const seen = new Set();
@@ -377,10 +378,10 @@ export class BookUI {
     for (const page of ink.pagesWithMarks()) for (const g of notesOn(ink.marks.get(page), ink.aspect)) rows.push({ page, ...g });
     rows.sort((a, b) => (meta.rtl ? b.page - a.page : a.page - b.page) || (a.flag != null ? -1 : a.y ?? 0) - (b.flag != null ? -1 : b.y ?? 0));
     if (!rows.length) {
-      box.innerHTML = `<div class="none" role="img" aria-label="No bookmarks or marks yet">${ICON.flag}${ICON.mark}</div>`;
+      box.innerHTML = tr`<div class="none" role="img" aria-label="No bookmarks or marks yet">${ICON.flag}${ICON.mark}</div>`;
       return;
     }
-    box.innerHTML = `<div class="line" style="justify-content:flex-end" hidden><button type="button" class="ib" data-act="copy-notes" aria-label="Copy the highlighted words" title="Copy the highlighted words">${ICON.copy}</button></div>
+    box.innerHTML = tr`<div class="line" style="justify-content:flex-end" hidden><button type="button" class="ib" data-act="copy-notes" aria-label="Copy the highlighted words" title="Copy the highlighted words">${ICON.copy}</button></div>
       <ul class="rows notes">${rows
         .map((x, i) =>
           x.flag != null
@@ -451,7 +452,7 @@ export class BookUI {
     for (const b of el.querySelectorAll('[data-mark]')) {
       const c = inkSettings.markerColor(b.dataset.mark);
       b.firstElementChild.style.background = c.ui;
-      nameIt(b, `Highlight, ${c.name.toLowerCase()}`);
+      nameIt(b, tr('Highlight, {0}', c.name.toLowerCase()));
     }
     this.closePopovers();
     el.hidden = false;

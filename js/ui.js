@@ -4,6 +4,16 @@
 
 import { ICON, setIcon, nameIt } from './icons.js';
 import { clamp } from './anim.js';
+import { GROUPS, ORDERS } from './arrange.js';
+import { BINDINGS } from './binding.js';
+import { MARKER_COLORS, PEN_COLORS, PENCIL_COLORS, PENCIL_GRADES } from './ink.js';
+import { tr, trAll, trPage } from './lang.js';
+import { LIGHTS } from './lighting.js';
+import { WALLS } from './palette.js';
+import { PAPER_TYPES } from './paper.js';
+import { TABLES } from './table.js';
+import { SPINES } from './stamping.js';
+import { CLOTH_NAMES } from './textures.js';
 import { pageOf } from './leaves.js';
 import { $, esc, fill, typing } from './ui-common.js';
 import { RoomUI } from './ui-room.js';
@@ -17,11 +27,19 @@ import { DictsUI } from './ui-dicts.js';
 
 // what opens from a button, and that button
 const POPS = { 'add-menu': 'add-btn', 'arrange-pop': 'sort-btn', 'light-pop': 'light-btn', goto: 'rb-pages', 'ink-pop': null };
+// the names of things, in the language of the interface
+trAll(GROUPS, 'label', 'title');
+trAll(ORDERS, 'label', 'short');
+trAll(LIGHTS, 'label', 'ended', 'out');
+for (const names of [WALLS, TABLES, PAPER_TYPES, BINDINGS, SPINES]) trAll(names, 'label');
+for (const inks of [PEN_COLORS, MARKER_COLORS, PENCIL_COLORS, PENCIL_GRADES]) trAll(inks, 'name');
+trAll([CLOTH_NAMES], ...Object.keys(CLOTH_NAMES));
 
 export class UI {
   constructor(app) {
     this.app = app;
     this.body = document.body;
+    trPage();
     this.panel = $('panel');
     this.panelBody = $('panel-body');
     this.panelMode = null;
@@ -332,7 +350,7 @@ export class UI {
     b.hidden = page == null;
     if (page == null) return;
     b.innerHTML = `${ICON.open}<span>${page}</span>`;
-    nameIt(b, `Back to page ${page}, where you were reading`);
+    nameIt(b, tr('Back to page {0}, where you were reading', page));
   }
 
   setMagnifier(on) {
@@ -369,7 +387,7 @@ export class UI {
   showFlagTip(flag, go) {
     const t = $('flag-tip');
     t.innerHTML = `${flag.name ? `${esc(flag.name)}<span class="n">${esc(flag.label)}</span>` : esc(flag.label)}${ICON.right}`;
-    nameIt(t, `Go to page ${flag.label}`);
+    nameIt(t, tr('Go to page {0}', flag.label));
     this.flagTipGo = go;
     t.hidden = false;
     t.classList.remove('on');
@@ -415,7 +433,7 @@ export class UI {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';
-    b.textContent = 'Save';
+    b.textContent = tr('Save');
     t.append(b);
     t.classList.add('offer');
     return new Promise((done) => {
@@ -439,7 +457,7 @@ export class UI {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';
-    setIcon(b, 'undo', 'Bring back');
+    setIcon(b, 'undo', tr('Bring back'));
     t.append(b);
     t.classList.add('offer');
     this.taken = (yes) => {
@@ -457,7 +475,7 @@ export class UI {
 
   nudge(which) {
     const { meta } = this.app.reader;
-    this.toast((which === 'end') !== !!(meta && meta.rtl) ? 'The end' : 'Front cover', 1400);
+    this.toast(tr((which === 'end') !== !!(meta && meta.rtl) ? 'The end' : 'Front cover'), 1400);
   }
 }
 

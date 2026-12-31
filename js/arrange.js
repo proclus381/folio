@@ -15,6 +15,7 @@
 
 import { readTo } from './leaves.js';
 import { hexToRgb } from './textures.js';
+import { tr } from './lang.js';
 
 export const GROUPS = [
   { key: 'none', label: 'None', title: 'FULL LIBRARY' },
@@ -159,7 +160,7 @@ export function reconcileShelves(shelves, metas) {
   let changed = false;
   for (const m of metas)
     if (m.shelf && !known.has(m.shelf)) {
-      shelves.push({ id: m.shelf, name: m.shelfName || 'Shelf' });
+      shelves.push({ id: m.shelf, name: m.shelfName || tr('Shelf') });
       known.add(m.shelf);
       changed = true;
     }
@@ -179,7 +180,7 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
   if (group === 'shelves') {
     const rows = shelves.map((s) => shelfRow(s, metas.filter((m) => m.shelf === s.id), sort));
     const loose = metas.filter((m) => !m.shelf || !shelves.some((s) => s.id === m.shelf));
-    if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: shelves.length ? 'Not on a shelf' : 'All books', metas: sort(loose) });
+    if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: tr(shelves.length ? 'Not on a shelf' : 'All books'), metas: sort(loose) });
     return { mode: 'case', rows };
   }
   if (group === 'none') return { mode: 'row', rows: [{ key: 'all', label: '', metas: sort(metas), sections: null }] };
@@ -193,7 +194,7 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
   if (group === 'status') {
     for (const m of metas) {
       const s = status(m);
-      add(s, STATUS_LABEL[s], String(STATUS_ORDER[s]), m);
+      add(s, tr(STATUS_LABEL[s]), String(STATUS_ORDER[s]), m);
     }
   } else if (group === 'letter') {
     for (const m of metas) {
@@ -213,7 +214,7 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
     }
     for (const { n, metas: ms } of byAuthor.values()) {
       if (!n) {
-        for (const m of ms) add('?', 'No author', '￿', m);
+        for (const m of ms) add('?', tr('No author'), '￿', m);
         continue;
       }
       const L = n.surname.charAt(0).toUpperCase().normalize('NFD').charAt(0);
