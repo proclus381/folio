@@ -2,6 +2,10 @@
 // the text as it was written.
 
 export const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+/** Is this text read from right to left? (as its first letter says) */
+export const fromRight = (text) => /^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u.test(text);
+/** Letters that join, carry signs or run from right to left (Arabic, Hebrew, Devanagari, Thai …): only right when set in one piece. */
+export const inOnePiece = (text) => /[\p{M}\u0590-\u08ff\u1800-\u18af\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u.test(text.normalize('NFC'));
 const MARK = /[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/;
 const TURNED = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '«': '»', '»': '«', '<': '>', '>': '<' };
 // each Arabic letter: where its forms begin (alone, last, first, middle), and how many it has
