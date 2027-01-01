@@ -764,7 +764,7 @@ export class Bookcase {
       b.slot.rotation.y = turned;
       b.slot.scale.setScalar(S * size);
       const [bw, bt, bh] = [(b.d.closedW * S * size) / 2, (b.d.T * S * size) / 2, (b.d.Hc * S * size) / 2];
-      if (t < 0.6 && Math.abs(_w.x) < this.wide) boxes.push({ e: b, x: _w.x, z: _w.z, yaw, w: bw, t: bt, y0: _w.y - bh, y1: _w.y + bh, grown: f.box ? 1 - gone : 1, color: (b.box?.color || new THREE.Color(b.look.cloth)) });
+      if (t < 0.6 && Math.abs(_w.x) < this.wide) boxes.push({ e: b, x: _w.x, z: _w.z, yaw: turned, w: bw, t: bt, y0: _w.y - bh, y1: _w.y + bh, grown: f.box ? 1 - gone : 1, color: (b.box?.color || new THREE.Color(b.look.cloth)) });
     }
     if (real) this.shade(boxes);
     const mine = new Set(this.fliers.map((f) => f.e));
@@ -818,7 +818,7 @@ export class Bookcase {
     // (one that is only half there would show the wall without its shade)
     for (const c of this.cases) if (c.group?.visible && c.much > 0.98) boxes.push({ x: c.group.position.x, z: c.upright, yaw: c.group.rotation.y, w: (this.W * this.k) / 2, t: (DEEP * this.k) / 2, y0: this.floorOf(c), y1: Math.min(this.floorOf(c) + c.H * this.k, end), color: WOODEN });
     boxes.sort((p, q) => Math.abs(p.x) - Math.abs(q.x));
-    app.stage.lay(boxes, true);
+    app.stage.lay(boxes);
     app.stage.stand({ rows: [this.under], sweep: true, back: this.zf - 62, front: this.zf, mirror: 0.6 });
   }
   placeSet(cases, p, off, soft, much) {

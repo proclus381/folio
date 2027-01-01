@@ -757,19 +757,20 @@ export class Shelf {
       for (const e of row.entries) {
         const p = e.slot.position;
         if (!e.slot.visible && e !== this.hiddenEntry) continue;
-        const c = Math.cos(e.yaw);
-        const s = Math.sin(e.yaw);
+        const yaw = e.meta.rtl ? Math.PI - e.yaw : e.yaw;
+        const c = Math.cos(yaw);
+        const s = Math.sin(yaw);
         const w = (e.d.closedW * S) / 2;
         const t = (e.d.T * S) / 2;
         const b = (e.box ||= { color: new THREE.Color() });
         const h = (e.d.Hc * S) / 2;
-        Object.assign(b, { x: p.x, z: p.z, yaw: e.yaw, w, t, y0: p.y - h, y1: p.y + h, front: p.z + Math.abs(s) * w + Math.abs(c) * t });
+        Object.assign(b, { x: p.x, z: p.z, yaw, w, t, y0: p.y - h, y1: p.y + h, front: p.z + Math.abs(s) * w + Math.abs(c) * t });
         b.color.set(e.look.cloth).multiplyScalar(0.85);
         // its corners: (x, z) twice in each vector
         b.c = [p.x - w * c - t * s, p.z + w * s - t * c, p.x + w * c - t * s, p.z - w * s - t * c, p.x + w * c + t * s, p.z - w * s + t * c, p.x - w * c + t * s, p.z + w * s + t * c];
         if (e === this.hiddenEntry) continue; // (it's in your hands)
         seen.push(e);
-        sum = (sum * 31 + p.x * 7.13 + p.y * 3.77 + p.z * 5.39 + e.yaw * 11.7 + h) % 1e9;
+        sum = (sum * 31 + p.x * 7.13 + p.y * 3.77 + p.z * 5.39 + yaw * 11.7 + h) % 1e9;
         // (the book in front stands a little before the others: no light gets through behind it)
         const behind = Math.max(0, Math.min(FACE_PULL, p.z - SHELF_Z - t + 0.6)) * Math.abs(c) * Math.abs(c);
         if (near && Math.abs(p.x) < reach) all.push(behind > 0.05 ? { ...b, z: p.z - behind / 2, t: t + behind / 2 } : b);
