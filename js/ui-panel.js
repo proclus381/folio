@@ -479,6 +479,7 @@ export class PanelUI {
        </div>
        <div data-pane="book">
          <section><div class="card"><input id="f-title" value="${esc(meta.title)}" aria-label="Title" autocomplete="off" enterkeyhint="done"><input id="f-author" value="${esc(meta.author)}" placeholder="Author" aria-label="Author" autocomplete="off" enterkeyhint="done"></div></section>
+         ${meta.text ? '' : `<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
          <section><div class="card"><div class="line"><input id="f-series" value="${esc(meta.facts?.series?.[0] || '')}" placeholder="Series" aria-label="Series" autocomplete="off" enterkeyhint="done"><input id="f-no" value="${esc(meta.facts?.series?.[1] ?? '')}" placeholder="No." aria-label="Its number in the series" inputmode="decimal" autocomplete="off" enterkeyhint="done" style="width:76px;flex:none"></div>
            <select id="f-sub" aria-label="Subject"><option value="">Subject</option>${Object.entries(SUBJECTS).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${k}"${subjectOf(meta) === k ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div></section>
          <section><div class="card">
@@ -489,7 +490,6 @@ export class PanelUI {
          <section><div class="cloths" role="radiogroup" aria-label="Colour">${this.clothTiles(look)}</div></section>
          <section><div class="kinds" role="radiogroup" aria-label="Bound in">${this.kinds(bindingKind(look), look.cloth)}<div class="confirm" data-ask="material-all"><button type="button" class="btn" data-act="material-all">All books</button><button type="button" class="btn" data-act="material-all-yes" aria-label="Bind all books like this" title="Bind all books like this" hidden>${ICON.check}</button><button type="button" class="btn" data-act="material-all-no" aria-label="Leave them" hidden>${ICON.close}</button></div></div></section>
          <section><div class="covers" id="d-covers"></div></section>
-         ${meta.text ? '' : `<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
          ${meta.text ? `<section><button type="button" class="more" data-act="type">${ICON.type}<span>Type</span>${ICON.right}</button></section>` : ''}
          <section><h3>Paper</h3><div id="pe-book"></div><button type="button" class="btn" data-act="paper-lib"${meta.paper ? '' : ' hidden'}>Like the others</button></section>
          <section><p class="quiet">${esc(meta.fileName || '')}<br>${bytes(meta.size)}, ${meta.turned || meta.pages} pages</p>
@@ -578,8 +578,12 @@ export class PanelUI {
       if (rtl.disabled) return;
       rtl.disabled = true;
       rtl.setAttribute('aria-checked', String(rtl.getAttribute('aria-checked') !== 'true'));
-      await app.turnBook(meta.id);
-      rtl.disabled = false;
+      try {
+        await app.turnBook(meta.id);
+      } finally {
+        rtl.setAttribute('aria-checked', String(!!meta.turned));
+        rtl.disabled = false;
+      }
     });
     ask(body, 'remove', () => {
       this.closePanel();
