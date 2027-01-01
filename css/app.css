@@ -2271,6 +2271,12 @@ body[data-mode='reading'] #empty {
     flex-direction: column;
   }
 }
+/* (the narrowest phones: with a book open there are eight buttons up there) */
+@media (max-width: 380px) {
+  body[data-mode='reading'] #bar .ib {
+    min-width: 39px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

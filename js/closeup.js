@@ -49,9 +49,9 @@ export class CloseUp {
     if (r.phase !== 'reading' || !r.doc) return;
     if (r.zoomTarget > 1.25 * (r.alone || 1)) this.compile(); // (someone is on their way)
     // (the last bit of the way takes a view as long as all the rest of it: that needn't be waited for)
-    const goal = `${r.s} ${r.zoomTarget.toFixed(3)} ${r.panTarget.x.toFixed(2)} ${r.panTarget.y.toFixed(2)}`;
+    const goal = `${r.s} ${r.quarter} ${r.zoomTarget.toFixed(3)} ${r.panTarget.x.toFixed(2)} ${r.panTarget.y.toFixed(2)}`;
     const there = Math.abs(r.zoom / r.zoomTarget - 1) < 0.01 && r.pan.distanceTo(r.panTarget) < 0.12;
-    if (!there || goal !== this.goal || r.sheets.length || r.ink.live) {
+    if (!there || r.rolling || goal !== this.goal || r.sheets.length || r.ink.live) {
       this.goal = goal;
       this.since = time;
       return;
@@ -63,7 +63,7 @@ export class CloseUp {
     }
     if (time - this.since < REST) return;
     const { x, y } = r.pan;
-    const view = [r.s, r.zoom.toFixed(2), x.toFixed(1), y.toFixed(1), r.press ? r.press.key : '', r.app.width, r.app.height, r.app.magnifier.enabled].join(' ');
+    const view = [r.s, r.quarter, r.zoom.toFixed(2), x.toFixed(1), y.toFixed(1), r.press ? r.press.key : '', r.app.width, r.app.height, r.app.magnifier.enabled].join(' ');
     if (view === this.seen) return;
     this.seen = view;
     this.look().catch((e) => /^stale$|cancelled/i.test(e.message) || console.warn('close', e));

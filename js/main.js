@@ -1914,7 +1914,8 @@ class App {
   aim() {
     const cam = this.camera;
     const { isOpen, zoom, pan } = this.reader;
-    const z = isOpen ? zoom : 1;
+    const z = isOpen ? zoom * this.reader.rollZoom : 1;
+    const roll = isOpen ? this.reader.roll : 0; // (the book turned round on the table)
     const x = this.cameraBase.x + (isOpen ? pan.x : 0);
     const y = this.cameraBase.y + (isOpen ? pan.y : 0);
     // (moved over for the lexicon: the picture goes, not the book)
@@ -1922,10 +1923,11 @@ class App {
     const ax = aside ? aside.x * aside.k : 0;
     const ay = aside ? aside.y * aside.k : 0;
     const off = cam.view && cam.view.enabled ? cam.view : null;
-    if (cam.zoom === z && cam.position.x === x && cam.position.y === y && (off ? off.offsetX === -ax && off.offsetY === -ay : !ax && !ay)) return false;
+    if (cam.zoom === z && cam.rotation.z === roll && cam.position.x === x && cam.position.y === y && (off ? off.offsetX === -ax && off.offsetY === -ay : !ax && !ay)) return false;
     if (ax || ay) cam.setViewOffset(this.width, this.height, -ax, -ay, this.width, this.height);
     else if (off) cam.clearViewOffset();
     cam.zoom = z;
+    cam.rotation.z = roll;
     cam.position.set(x, y, this.cameraBase.z);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(); // (a touch may ask what lies under it before the next picture is drawn)

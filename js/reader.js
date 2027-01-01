@@ -56,6 +56,7 @@ function blendPose(out, a, b, t) {
 export class Reader {
   constructor(app) {
     this.app = app;
+    this.quarter = this.roll = 0; // (turned round on the table? the dictionary beside it is measured before it is opened)
     this.root = new THREE.Group();
     this.root.name = 'reader';
     this.root.visible = false;
@@ -285,6 +286,12 @@ export class Reader {
   close() {
     if (!this.active || this.phase === 'closing') return;
     if (this.aside && this.app.lexicon.on) return this.app.lexicon.putAway(); // (that first)
+    if (this.quarter && this.phase === 'reading') {
+      // (turned round: upright first, then back to the shelf)
+      this.rollBook(-this.quarter);
+      this.shutting = !this.quarter;
+      if (this.shutting) return;
+    }
     this.showShelf(true);
     // whatever is in the air lands where it was going (a leaf in your hand, on the nearer side)
     this.lifted = null;
@@ -415,6 +422,7 @@ export class Reader {
     for (const leaf of this.ends) this.ageLeaf(leaf); // (its endpapers' stains are given back)
     this.phase = null;
     app.camera.zoom = 1;
+    this.quarter = this.roll = 0;
     app.shelf.syncMarkers(this.entry); // its flags as you left them
     app.shelf.syncPaper(this.entry); // and its page block, a little more read
     if (!again && app.reader === this) app.shelf.update(0, true); // (it stands on the table in this very picture, not only in the next)
@@ -534,6 +542,11 @@ export class Reader {
         clearTimeout(this._saveT); // (where you are on the page belongs to your place)
         this._saveT = setTimeout(() => this.saveSpread(), 600);
       }
+    }
+
+    if (this.shutting && Math.abs(this.roll) < 0.02) {
+      this.shutting = false;
+      this.close();
     }
 
     // leaves in the air, and the stacks they leave and land on
@@ -1268,7 +1281,9 @@ export class Reader {
         if (!this.zoomed) return false;
         // (held down, by small steps one after another)
         const by = (e.repeat ? 0.035 : 0.12) * this.app.height * this.worldPerPx(this.zoomTarget);
-        this.panTarget.y += k === 'ArrowUp' ? by : -by;
+        const [px, py] = this.laid(0, k === 'ArrowUp' ? -by : by);
+        this.panTarget.x += px;
+        this.panTarget.y -= py;
         this.clampPan();
         this.app.invalidate();
         return true;
@@ -1297,6 +1312,10 @@ export class Reader {
         return true;
       case 'b':
         this.toggleBookmark();
+        return true;
+      case 't':
+      case 'T':
+        this.rollBook(e.shiftKey ? -1 : 1);
         return true;
       case 'Escape':
         if (this.tool) this.setTool(this.tool);

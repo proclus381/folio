@@ -53,6 +53,7 @@ export class UI {
     });
     on('rb-undo', () => r().undo());
     on('rb-redo', () => r().undo(true));
+    on('rb-turn', () => r().rollBook(1));
     on('rb-mag', () => this.app.toggleMagnifier());
     on('rb-pages', () => this.toggleGoto());
     on('bar-name', (e) => {

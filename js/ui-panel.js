@@ -737,6 +737,7 @@ const HOW = `<section><div class="how">
   ['B', 'Bookmark'],
   ['R', 'Back to where you were'],
   ['+ − 0', 'Zoom'],
+  ['T', 'Turn the book round; with ⇧, the other way'],
   ['M', 'Reading glass'],
   ['L', 'Light and room'],
 ]
