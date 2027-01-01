@@ -33,16 +33,18 @@ export function turnAround(meta, marks = new Map()) {
   const names = flags.filter(([, name]) => name).map(([n, name]) => [place(n), name]);
   if (names.length) meta.flagNames = Object.fromEntries(names);
   else delete meta.flagNames;
-  // (the spine is at the other side of every page now: to be measured again; the spot you were close to: gone)
+  // (the spine is at the other side of every page now: to be measured again; the spot you were close to, and the place you had come from: gone)
   delete meta.inner;
   delete meta.near;
+  delete meta.back;
   delete meta.side;
   return new Map([...marks].map(([n, strokes]) => [other(n), strokes]));
 }
 
 const LETTERS = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/g;
-/** Is this PDF one that is read from right to left? It may say so itself; or it is written in letters that are. */
-export async function readsLeft(doc) {
+/** Is this PDF one that is read from right to left? It may say so itself; or it is written in letters that are, or in columns, as
+ *  Chinese and Japanese books are. Where it has no letters (a scan), its title tells. */
+export async function readsLeft(doc, title = '') {
   try {
     const v = await doc.getViewerPreferences();
     if (v && (v.Direction === 'R2L' || (v.Direction && v.Direction.name === 'R2L'))) return true;
@@ -50,12 +52,16 @@ export async function readsLeft(doc) {
     let own = 0;
     let all = 0;
     for (const n of new Set([2, 5, 9, N >> 1, (N * 3) >> 2].filter((x) => x >= 1 && x <= N))) {
-      const t = (await (await doc.getPage(n)).getTextContent()).items.map((i) => i.str || '').join('');
-      own += (t.match(LETTERS) || []).length;
-      all += (t.match(/\p{L}/gu) || []).length;
+      const { items, styles } = await (await doc.getPage(n)).getTextContent();
+      const down = items.filter((i) => styles[i.fontName] && styles[i.fontName].vertical);
+      const says = (some) => some.map((i) => i.str || '').join('');
+      own += (says(items).match(LETTERS) || []).length + (says(down).match(/\p{L}/gu) || []).length;
+      all += (says(items).match(/\p{L}/gu) || []).length;
     }
-    return all > 60 && own > 0.5 * all;
+    if (all > 60) return own > 0.5 * all;
   } catch {
     return false;
   }
+  const letters = title.match(/\p{L}/gu) || [];
+  return letters.filter((c) => c.match(LETTERS)).length > 0.5 * letters.length;
 }

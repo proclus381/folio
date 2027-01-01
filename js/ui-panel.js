@@ -460,7 +460,7 @@ export class PanelUI {
     // (an open book has its contents and notes in a panel of their own: ui-book.js)
     const outline = reading ? [] : (meta.outline || []).slice(0, 400);
     let here = -1;
-    outline.forEach((o, i) => o.page && o.page <= page + 1 && (here = i));
+    outline.forEach((o, i) => o.page && (meta.rtl ? o.page >= page : o.page <= page + 1) && (here = i));
     const flags = reading ? [] : flagsOf(meta);
     const nums = new Numbers(meta);
     const { look } = meta;
@@ -590,7 +590,7 @@ export class PanelUI {
     if (reading) return;
     const marks = await store.getMarks(meta.id);
     if (!still()) return;
-    const on = [...marks.keys()].filter((p) => marks.get(p).length).sort((a, b) => a - b);
+    const on = [...marks.keys()].filter((p) => marks.get(p).length).sort((a, b) => (meta.rtl ? b - a : a - b));
     const box = q('#d-marks');
     box.hidden = !on.length;
     box.innerHTML = `<div class="chips"><span style="align-self:center;color:var(--text2)">${ICON.mark}</span>${on.slice(0, 300).map((p) => `<button type="button" data-page="${p}" aria-label="Your marks on page ${esc(nums.name(p))}">${esc(nums.name(p))}</button>`).join('')}</div>`;

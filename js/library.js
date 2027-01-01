@@ -117,7 +117,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       else if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
       await namePages(meta, doc);
-      if ((about && about.rtl) || (await readsLeft(doc))) turnAround(meta);
+      if ((about && about.rtl) || (await readsLeft(doc, meta.title))) turnAround(meta);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       fresh.set(fp, meta);
       added.push(meta);
