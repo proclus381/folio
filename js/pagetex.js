@@ -6,7 +6,7 @@
 // where there is no painter, and the finer ones for a closer look, which are to be there at once while nothing is moving.
 
 import * as THREE from 'three';
-import { canvasTexture } from './textures.js';
+import { canvasTexture, checkSizes, losesSizes } from './textures.js';
 
 const STRIP = 3e5; // pixels in one go (2–3 ms)
 const SPARE = 3; // textures kept for the next pages
@@ -36,6 +36,7 @@ export class PageTextures {
     const tex = canvasTexture(canvas, { aniso: this.aniso });
     tex.userData.painted = performance.now(); // (reader.sendAhead)
     tex.onUpdate = () => {
+      checkSizes(this.renderer, tex, canvas);
       // the pixels live on the GPU now: free the canvas memory (matters on iPad)
       canvas.width = canvas.height = 1;
       tex.onUpdate = null;
@@ -69,6 +70,8 @@ export class PageTextures {
     renderer.state.bindTexture(gl.TEXTURE_2D, job.tex.userData.gl);
     if (job.row >= H) {
       gl.generateMipmap(gl.TEXTURE_2D);
+      // (a piece for a closer look has a size of its own each time: looked at only where others came out black)
+      if (!job.once || losesSizes()) checkSizes(renderer, job.tex, job.data, W, H);
       return true;
     }
     const h = Math.min(H - job.row, Math.max(16, Math.round(STRIP / W)));
