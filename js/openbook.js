@@ -514,12 +514,17 @@ export class OpenBook {
       for (const [k, inn0, z0, no, nu] of RIM) {
         const z = z0 === null ? hid - bt : z0;
         const inn = inn0 + (z < -1e-6 ? hid : 0);
+        // (further in than the corners are round, a ring's own corners are square: bent on past that they would turn
+        // inside out, and the board's face would lie over itself there and flicker)
+        const r = Math.max(0, rc - inn);
+        const kx = (hw - inn - r) / (hw - rc);
+        const ky = (hc - inn - r) / (hc - rc);
         for (let i = 0; i <= RING; i++) {
           const m = (i % RING) * 4;
           const dx = ring[m + 2];
           const dy = ring[m + 3];
-          let x = cx + (ring[m] + dx * (rc - inn)) * k;
-          let y = (ring[m + 1] + dy * (rc - inn)) * k;
+          let x = cx + (ring[m] * kx + dx * r) * k;
+          let y = (ring[m + 1] * ky + dy * r) * k;
           const inX = x1 - x;
           const inY = hc - Math.abs(y);
           if (hurt.wear > 0 && inX < 1.2 && inY < 1.2) {
