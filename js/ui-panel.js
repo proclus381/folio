@@ -471,7 +471,7 @@ export class PanelUI {
     const spread = reading ? app.reader.s : meta.spread || 0;
     const page = pageOf(fromOf(meta), meta.pages, spread);
     // (an open book has its contents and notes in a panel of their own: ui-book.js)
-    const outline = reading ? [] : (meta.outline || []).slice(0, 400);
+    const outline = reading ? [] : meta.outline || [];
     let here = -1;
     outline.forEach((o, i) => o.page && o.page <= page + 1 && (here = i));
     const flags = reading ? [] : flagsOf(meta);

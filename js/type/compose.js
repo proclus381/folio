@@ -25,7 +25,8 @@ const isGreek = (s) => /[\u0370-\u03ff\u1f00-\u1fff]/.test(s);
 const END = /[.?!…][)\]’”"'»«“]*$/;
 const SHORT = /^(?:[(\[„“‘"»«]*)(?:\p{L}|[IVXLCDM]+|Mr|Mrs|Dr|St|Prof|Rev|Hon|Capt|Col|Gen|Messrs|No|Nos|vol|vols|p|pp|ch|chap|cf|Cf|e\.g|i\.e|viz|ed|sc|sq|seq|al|fr|frag|Fr|Bd|Nr|Hr|Hrn|bzw|usw|vgl|Vgl|z\.B|d\.h|u\.a|S|Abs|Kap|Anm|M|Mme|Mlle|MM)\.$/u;
 
-const plainOf = (runs) => runs.map((r) => (r.n ? '' : r.t)).join('').replace(/\s+/g, ' ').trim();
+// (the wide space between a Chinese chapter's number and its name stays)
+const plainOf = (runs) => runs.map((r) => (r.n ? '' : r.t)).join('').replace(/[^\S\u3000]+/g, ' ').trim();
 export { plainOf };
 
 /** Numbers as a book counts its front matter. */
@@ -1497,7 +1498,7 @@ export class Book {
   runningTitle(s, most, style, size, track) {
     let k = 1;
     const w = (t) => this.one(t, style, size * k, track * k * k).w * size * k;
-    const t = s.replace(/\s+/g, ' ').trim();
+    const t = s.replace(/[^\S\u3000]+/g, ' ').trim();
     const as = (q) => ({ t: q, size: size * k, track: track * k * k });
     for (k = 1; k > 0.87; k -= 0.06) if (w(t) <= most) return as(t);
     k = 1;
@@ -1577,7 +1578,7 @@ export class Book {
       const heads = [];
       let i = from;
       while (!look.running && i < end && blocks[i].k === 'h' && !blocks[i].speaker && (i === from || blocks[i].join)) heads.push(blocks[i++]);
-      const title = heads.map((h) => plainOf(h.runs)).filter(Boolean).join('. ').replace(/([.:;,?!–—-])\. /g, '$1 ');
+      const title = heads.map((h) => plainOf(h.runs)).filter(Boolean).join('. ').replace(/([.:;,?!–—-])\. /g, '$1 ').replace(/(?<=[\u3000-\u9fff\uff00-\uffef])\. (?=[\u3000-\u9fff\uff00-\uffef])/g, '\u3000');
       // (a text that simply begins: its name stands over its first page)
       const name = !heads.length && c === 0 && from === 0 && !look.running && !only && this.nameOver(end);
       const opening = heads.length ? this.opening(heads) : name ? this.opening([{ k: 'h', runs: [{ t: name }] }]) : null;

@@ -125,6 +125,9 @@ export function prettyFileName(name = 'Untitled') {
   );
 }
 
+/** So many entries of a book's contents are kept: long novels have more than a thousand chapters. */
+export const OUTLINE = 2000;
+
 export async function readOutline(doc) {
   try {
     const outline = await doc.getOutline();
@@ -132,7 +135,7 @@ export async function readOutline(doc) {
     const out = [];
     const walk = async (items, depth) => {
       for (const it of items) {
-        if (out.length > 400) return;
+        if (out.length >= OUTLINE) return;
         let page = null;
         try {
           let dest = it.dest;

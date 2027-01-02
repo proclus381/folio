@@ -1,7 +1,7 @@
 // Import PDFs into the library (texts and EPUBs too, made into books first: textbook.js) and export them back out with
 // annotations flattened in.
 
-import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
+import { openPdf, readMeta, readOutline, OUTLINE, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
 import { NUMS, pdfNames } from './text.js';
 import { chooseLook, dye, Dyes } from './looks.js';
 import { bookDims } from './book3d.js';
@@ -112,7 +112,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         openedAt: 0,
         spread: 0,
         bookmarks: [],
-        outline: outline.slice(0, 400),
+        outline: outline.slice(0, OUTLINE),
         fingerprint: fp,
         ...(about && { source: about.source }),
         look,
@@ -208,7 +208,7 @@ async function makeBook(file, buf, fingerprint, step, id = newId()) {
       openedAt: 0,
       spread: 0,
       bookmarks: [],
-      outline: (await readOutline(doc)).slice(0, 400),
+      outline: (await readOutline(doc)).slice(0, OUTLINE),
       fingerprint,
       look: chooseLook(id, title, { ...analysis, designed: !!own && !made.cover.plain }),
       coverV: COVER_V,

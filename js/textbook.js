@@ -3,7 +3,7 @@
 // highlighted go with the words, and what you wrote by hand with the line it stands beside.
 
 import { fromOf, leavesOf, pagesAt, spreadOf, startOf } from './leaves.js';
-import { openPdf, readOutline } from './pdfdoc.js';
+import { openPdf, readOutline, OUTLINE } from './pdfdoc.js';
 import { NUMS, pdfNames } from './text.js';
 import * as store from './store.js';
 import { followsWords, moveMarks } from './textmarks.js';
@@ -252,7 +252,7 @@ export async function resetBook(meta, choice, { ready = null, step = null } = {}
     meta.pageW = vp.width;
     meta.pageH = vp.height;
     meta.aspect = vp.width / vp.height;
-    meta.outline = (await readOutline(doc)).slice(0, 400);
+    meta.outline = (await readOutline(doc)).slice(0, OUTLINE);
     labels = await pdfNames(doc);
   } finally {
     if (doc) doc.destroy();

@@ -220,8 +220,23 @@ const CHAPTER = new RegExp(`^(?:CHAPTER|Chapter|CHAP\\.|Chap\\.|SCENE|Scene|SCÈ
 const ORDINAL = /^\p{Lu}\p{L}+(?:te[rs]?|ième|ier|ière) (?:Kapitel|Capitel|Aufzug|Auftritt|Akt|Act|Acte|S[cz]ene|Scène|Bild|Brief|Gesang|Abschnitt|Tableau)\b.{0,70}$/u;
 const NUMERAL = /^(?:[IVXLC]+|\d{1,3})\.?$/;
 export const isChapter = (t) => CHAPTER.test(t) || ORDINAL.test(t);
-const HANHEAD = /^(?:正文\s*)?(?:第[〇零一二三四五六七八九十百千兩\d]+[章回節节卷部篇集折幕]|卷[〇零一二三四五六七八九十百上中下\d]+|[序跋]|序言|前言|自序|後記|后记|引子|楔子|尾聲|尾声|附錄|附录)(?:[\s:：.、]|$)?.{0,40}$/u;
-const HANPART = /^(?:第[〇零一二三四五六七八九十百千兩\d]+[卷部集]|[上中下][卷部編编])/u;
+// 第十二章, 【第12章】, 第 12 章, 卷一, 序章, 番外二 …
+const HANNO = '[〇零○一二三四五六七八九十百千萬万兩两廿卅\\d０-９]+';
+const HANCHAPTER = `(?:第\\s*${HANNO}\\s*[章回節节卷部篇集折幕]|[【［\\[]\\s*第\\s*${HANNO}\\s*[章回節节卷部篇集折幕]\\s*[】］\\]])`;
+const HANHEAD = new RegExp(`^(?:正文\\s*)?(?:${HANCHAPTER}|卷[〇零一二三四五六七八九十百上中下\\d]+|[序跋]|序言|前言|自序|後記|后记|引子|楔子|尾聲|尾声|附錄|附录|(?:簡介|简介|(?:內容|内容)(?:簡介|简介)|文案)(?=[:：]?$)|(?:[上中下][卷部編编]|序章|終章|终章|尾章|後序|后序|引言|結語|结语|番外篇?|大結局|大结局|完本感言)(?=[\\s:：.、·—\\-（(〇零一二三四五六七八九十\\d]|$))(?:[\\s:：.、]|$)?.{0,40}$`, 'u');
+const HANPART = new RegExp(`^(?:第\\s*${HANNO}\\s*[卷部集]|[上中下][卷部編编])`, 'u');
+// (“第一章 你是谁？”: a chapter's name may ask or cry out, if it stands apart from the number; “第一章讲的是什么？” is a sentence)
+const HANASKS = new RegExp(`^(?:正文\\s*)?${HANCHAPTER}(?:[\\s:：.、]|(?<=[】］\\]]))\\s*[^。；]{1,40}$`, 'u');
+/** A line that is a Chinese chapter's heading. */
+const hanHead = (l) => {
+  const t = l.trim();
+  return t.length < 46 && HANHEAD.test(t) && (!/[，。；！？．!?]$/.test(t) || (/[！？!?]$/.test(t) && HANASKS.test(t)));
+};
+/** “第一章 初雪”: the number stays apart from the name, and so do the two halves of an old novel's (elsewhere no space stands between Chinese signs). */
+const HANGAP = new RegExp(`(${HANCHAPTER}|^(?:卷${HANNO}|[上中下][卷部編编]|番外篇?(?:${HANNO})?|序章|終章|终章|尾章|楔子|引子|尾聲|尾声|序))\\s+(?=\\S)`, 'gu');
+const hanGap = (t) => t.replace(HANGAP, '$1\u3000').replace(new RegExp(`(?<=\\S)\\s+(?=${HANCHAPTER})`, 'gu'), '\u3000').replace(/(?<=[\u3400-\u9fff]{4}) +(?=[\u3400-\u9fff]{4})/g, '\u3000');
+// “12、初雪”: the number and the name of a chapter, or a point of a list
+const HANPOINT = /^(\d{1,4})\s*[、.．]\s*[^\s\d，。；：][^，。；：]{0,30}$/u;
 const SOLO = /^(?:PREFACE|INTRODUCTION|CONCLUSION|EPILOGUE|PROLOGUE|APPENDIX|FOREWORD|AFTERWORD|DEDICATION|INDEX|NOTES?|CONTENTS|VORWORT|EINLEITUNG|NACHWORT|INHALT|ANHANG|SCHLUSS|PRÉFACE|AVANT-PROPOS|PRAEFATIO|Preface|Introduction|Conclusion|Epilogue|Prologue|Appendix|Foreword|Afterword|Contents|Vorwort|Einleitung|Nachwort|Inhalt|Anhang|Préface|Praefatio)\b.{0,40}$/u;
 const BREAK = /^\s*(?:(?:[*•·—–=~#_-]\s*){3,}|\[?[=_~-]{4,}\]?|\*|⁂|§|oOo)\s*$/;
 
@@ -358,7 +373,6 @@ function byReference(lines, story) {
   return (verse ? fromRows : fromReferences)(list, inline, story);
 }
 
-const hanHead = (l) => l.trim().length < 46 && HANHEAD.test(l.trim()) && !/[，。；！？．]$/.test(l.trim());
 
 /** Set in, and so are the lines after it: no new paragraph, but what hangs under the line before. */
 const hanging = (lines, n, inset, g) => {
@@ -460,6 +474,14 @@ function unpaged(groups) {
   const whole = (x) => x.lines[0].trim();
   // (“Chapter 7”, and nothing else: a chapter, unless the very same stands over many pages)
   const only = (x) => /^\p{L}+\.?\s+(?:\d{1,3}|[IVXLC]+)\W*$/u.test(whole(x)) && (CHAPTER.test(whole(x)) || PART.test(whole(x)));
+  // (“第7章” likewise, or “第7章 初雪”: no old page's head, unless it comes again before the next chapter has begun)
+  const han = new Set();
+  let ahead = '';
+  for (const x of groups) {
+    if (!one(x) || !hanHead(whole(x)) || /\s\d{1,4}$/.test(whole(x))) continue;
+    if (whole(x) !== ahead) han.add(x);
+    ahead = whole(x);
+  }
   const same = new Map();
   for (const x of groups) if (one(x)) same.set(whole(x), (same.get(whole(x)) || 0) + 1);
   // where a page ends, a sentence mostly doesn't: what stands between two parts of one is no heading
@@ -490,7 +512,7 @@ function unpaged(groups) {
   const spaced = (list) => median(list.slice(1).map((i, k) => line[i] - line[list[k]])) > 14;
   const over = new Set([...same].filter(([l, n]) => n > 5 && !l.startsWith(SPEAKS) && /\p{L}/u.test(l) && !/[!?;:,]$/.test(l) && cuts(where((x) => whole(x) === l), true) > 0.25 && spaced(where((x) => whole(x) === l))).map(([l]) => l));
   for (const x of groups) {
-    if (!one(x)) continue;
+    if (!one(x) || han.has(x)) continue;
     if (bare(x)) numbers++;
     else if (/\d/.test(x.lines[0]) && !(only(x) && same.get(whole(x)) < 3) && (!(CHAPTER.test(x.lines[0].trim()) || PART.test(x.lines[0].trim())) || /[a-z]\s+\d{1,3}\W*$/i.test(x.lines[0]))) {
       const k = key(x);
@@ -510,7 +532,7 @@ function unpaged(groups) {
   let cut = false;
   const begun = new Set();
   for (const x of groups) {
-    const chapter = one(x) && only(x) && !begun.has(whole(x));
+    const chapter = han.has(x) || (one(x) && only(x) && !begun.has(whole(x)));
     if (chapter) begun.add(whole(x));
     if (one(x) && !chapter && ((bare(x) && (few || paging || !paged)) || over.has(whole(x)) || (paged && (numbered(x) || (often.has(key(x)) && (/\d/.test(x.lines[0]) || count.get(key(x)) > 7)))))) {
       if (bare(x) && !paged && !few) {
@@ -899,6 +921,7 @@ export function readTxt(raw, name = '') {
   const said = new Set(); // groups that are the list
   if (list) for (const l of list.lists) for (let i = l.from; i < l.to; i++) said.add(i);
   const named = list && list.heads.size > 2 ? list.heads : null;
+  const points = story.han ? hanPoints(groups) : new Map();
   const isHead = (x, i) => {
     if (said.has(i)) return 0;
     if (named && named.has(i)) return named.get(i);
@@ -910,7 +933,8 @@ export function readTxt(raw, name = '') {
     const one = plain(x);
     if (one.length > 110 || BREAK.test(one)) return 0;
     if (story.han && /^[一二三四五六七八九十百]{1,4}[、.．]\s*[^，。；：！？]{1,20}$/.test(one) && x.lines.length === 1) return 3;
-    if (story.han) return one.length < 46 && HANHEAD.test(one) && !/[，。；！？]$/.test(one) ? (HANPART.test(one) ? 1 : 2) : x.lines.length === 1 && one.length < 22 && !/[，。；：！？、」]/.test(one) && groups[i + 1] && plain(groups[i + 1]).length > 40 ? 3 : 0;
+    if (points.has(i)) return points.get(i);
+    if (story.han) return hanHead(one) ? (HANPART.test(one) ? 1 : 2) : x.lines.length === 1 && one.length < 22 && !/[，。；：！？、」]/.test(one) && groups[i + 1] && plain(groups[i + 1]).length > 40 ? 3 : 0;
     if (talks && talks(x)) return 0;
     // (“_Vor dem Thor._”: slanted, by itself, after a wide gap)
     if (x.lines.length === 1 && x.gap >= Math.max(4, usual + 2) && /^\s*_[^_]{3,60}_\s*$/.test(x.lines[0])) return 2;
@@ -945,14 +969,16 @@ export function readTxt(raw, name = '') {
   if (!story.title || (paged && poor(story.title))) {
     // (a scan begins with whatever was on its first pages: the first words in capitals that are words)
     const big = paged && groups.slice(0, 70).map(plain).find((q) => q.length > 7 && q.length < 80 && capsShare(q) > 0.9 && !poor(q) && !/LIBRARY|UNIVERSITY|PRESS|PRINTE|COPYRIGHT|EDITION/.test(q));
-    story.title = big ? nice(big) : nameOf(name);
+    const own = !big && story.han && hanTitle(nameOf(name));
+    if (own && own.author) story.author ||= own.author;
+    story.title = big ? nice(big) : (own && own.title) || nameOf(name);
   }
 
   // the old title page: short lines, one under the other, before anything is told; and what stands after the end
   const plate = new Set();
   const small = (i) => groups[i] && !said.has(i) && plain(groups[i]).length < 130 && !(named && named.has(i)) && !(talks && talks(groups[i]));
   const tells = (i) => !!groups[i] && plain(groups[i]).length > 180;
-  const strong = (i) => kinds[i] && (CHAPTER.test(plain(groups[i])) || ORDINAL.test(plain(groups[i])) || [1, 2, 3, 4].some((q) => tells(i + q) || (groups[i + q] && groups[i + q].lines.length > 3)) && (SOLO.test(plain(groups[i])) || PART.test(plain(groups[i])) || NUMERAL.test(plain(groups[i]))));
+  const strong = (i) => kinds[i] && ((story.han && (hanHead(plain(groups[i])) || points.has(i))) || CHAPTER.test(plain(groups[i])) || ORDINAL.test(plain(groups[i])) || [1, 2, 3, 4].some((q) => tells(i + q) || (groups[i + q] && groups[i + q].lines.length > 3)) && (SOLO.test(plain(groups[i])) || PART.test(plain(groups[i])) || NUMERAL.test(plain(groups[i]))));
   {
     let e = i0;
     while (e < Math.min(groups.length, i0 + 30) && (small(e) || said.has(e)) && !strong(e)) e++;
@@ -1052,7 +1078,7 @@ export function readTxt(raw, name = '') {
       const m = x.lines.length > 1 && (CHAPTER.test(x.lines[0].trim()) || NUMERAL.test(x.lines[0].trim())) ? [x.lines[0].trim(), x.lines.slice(1).map((l) => l.trim()).join(' ')] : one.match(/^((?:CHAPTER|Chapter|KAPITEL|Kapitel|BOOK|Book|PART|Part) (?:[IVXLCDM]+|\d+))[.:—–-]+\s*(\S.+)$/)?.slice(1);
       const depth = levels.indexOf(kinds[i]);
       const bits = m || [one];
-      bits.forEach((b, q) => blocks.push({ k: 'h', lvl: 0, lvl0: kinds[i], one: b, depth, open: !joined && !q, join: !!joined || q > 0, ...(named && named.has(i) && { toc: true }), runs: say(b.replace(/(?<=\p{L}{2})\.$/u, '')) }));
+      bits.forEach((b, q) => blocks.push({ k: 'h', lvl: 0, lvl0: kinds[i], one: b, depth, open: !joined && !q, join: !!joined || q > 0, ...(named && named.has(i) && { toc: true }), runs: say((story.han ? hanGap(b) : b).replace(/(?<=\p{L}{2})\.$/u, '')) }));
       continue;
     }
     if (speaks || (talks && talks(x))) {
@@ -1110,16 +1136,97 @@ export function readTxt(raw, name = '') {
 
 const nameOf = (name) => nice(name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim()) || 'Untitled';
 
+/**
+ * “1、初雪”, “2、旧信” …: the chapters of a Chinese book, if they count on and something is told in each. A list's points stand
+ * one under the other. Under chapters (“第一章”) they are the parts of one.
+ */
+function hanPoints(groups) {
+  const at = groups.flatMap((x, i) => (x.lines.length === 1 && HANPOINT.test(plain(x)) ? [[i, +plain(x).match(HANPOINT)[1]]] : []));
+  const good = new Map();
+  if (at.length < 3) return good;
+  const on = at.filter(([, n], k) => k && n === at[k - 1][1] + 1).length;
+  const told = at.filter(([i], k) => {
+    let n = 0;
+    for (let q = i + 1; q < (k + 1 < at.length ? at[k + 1][0] : groups.length) && n < 80; q++) n += plain(groups[q]).length;
+    return n >= 80;
+  }).length;
+  if (on < 0.7 * (at.length - 1) || told < 0.8 * at.length) return good;
+  const kind = groups.some((x) => x.lines.length === 1 && hanHead(plain(x)) && /^\S*第/.test(plain(x))) ? 3 : 2;
+  for (const [i] of at) good.set(i, kind);
+  return good;
+}
+
+/** What a line says of a Chinese book: 《江上雪》, 书名：江上雪, 作者：沈远舟, 沈远舟 著, or several of them. */
+function hanTitle(line) {
+  const l = line.trim();
+  const out = {};
+  if (l.length > 70) return out;
+  const clean = (t) => t.replace(/\s*[（(【［\[](?:[^（）()【】［］\[\]]*(?:全本|全集|全文|完结|完結|精校|校对|校對|txt)[^（）()【】［］\[\]]*)[）)】］\]]\s*/giu, ' ').trim();
+  const by = l.match(/^(.*?)[\s,，/／|_—-]*(?:作\s*者|著\s*者)\s*[:：]\s*(\S.{0,38})$/u) || l.match(/^(.*?\S)\s+by[\s:：]\s*(\S.{0,38})$/iu);
+  let rest = clean(by ? by[1] : l);
+  if (by) out.author = clean(by[2]).replace(/\s*(?:著|撰)$/u, '');
+  else {
+    const wrote = rest.match(/^(?:(.*》)\s*)?([^\s《》，。；：！？:]{2,20}(?:\s*[·•]\s*[^\s《》，。；：！？:]{1,20})*)\s+(?:著|撰)$/u) || rest.match(/^(.*》)\s*([^\s《》，。；：！？:]{2,20})(?:著|撰)$/u);
+    if (wrote) [out.author, rest] = [wrote[2], wrote[1] || ''];
+  }
+  const name = rest.match(/^(?:书\s*名|書\s*名|小说名|小說名|作品名?)\s*[:：]\s*(\S.*)$/u);
+  if (name) out.title = name[1].trim().replace(/^《([^《》]+)》$/u, '$1');
+  else if (/^《[^《》]{1,50}》$/u.test(rest)) out.title = rest.slice(1, -1).trim();
+  else if (by && rest) out.title = rest.replace(/^《([^《》]+)》$/u, '$1');
+  return out;
+}
+
+/** The title and author of a Chinese book, where its first lines say which is which. They leave the text; anything else stays. */
+function hanFront(story, groups, kinds, said) {
+  const lines = []; // [group, line]
+  for (let i = 0; i < Math.min(groups.length, 8); i++) {
+    if (said.has(i)) continue;
+    if (hanHead(plain(groups[i])) && !/^(?:內容|内容)?(?:簡介|简介)|^文案/u.test(plain(groups[i]))) break;
+    for (const l of groups[i].lines.slice(0, 8)) lines.push([i, l]);
+  }
+  const used = [];
+  let [title, author] = ['', ''];
+  for (const at of lines) {
+    const q = hanTitle(at[1]);
+    if ((!q.title && !q.author) || (q.title && title && q.title !== title) || (q.author && author && q.author !== author)) continue;
+    title ||= q.title || '';
+    author ||= q.author || '';
+    used.push(at);
+  }
+  if (!used.length) return false;
+  if (!title) {
+    // (“江上雪”, and under it “作者：沈远舟”)
+    const before = lines[lines.indexOf(used[0]) - 1];
+    if (!before || before[1].trim().length > 40 || /[，。；：！？:]$/u.test(before[1].trim()) || /^https?:|www\.|\.(?:com|net|org|cn)\b/i.test(before[1])) return false;
+    title = before[1].trim();
+    used.push(before);
+  }
+  story.title = title;
+  if (author) story.author = author;
+  for (const i of new Set(used.map(([i]) => i))) {
+    const gone = used.filter((u) => u[0] === i).map((u) => u[1]);
+    groups[i].lines = groups[i].lines.filter((l) => !gone.includes(l));
+    kinds[i] = 0;
+    if (!groups[i].lines.length) said.add(i);
+  }
+  return true;
+}
+
 /** Its title and author, if it begins with them. Returns the group the text begins with. */
 function frontOf(story, groups, kinds, said, single) {
   let i0 = 0;
   const { told } = story;
-  const begins = (i) => PART.test(groups[i].lines[0].trim()) || CHAPTER.test(groups[i].lines[0].trim()) || SOLO.test(groups[i].lines[0].trim()) || NUMERAL.test(groups[i].lines[0].trim());
+  if (story.han && !told && hanFront(story, groups, kinds, said)) {
+    while (said.has(i0)) i0++;
+    return i0;
+  }
+  const begins = (i) => (story.han && hanHead(groups[i].lines[0])) || PART.test(groups[i].lines[0].trim()) || CHAPTER.test(groups[i].lines[0].trim()) || SOLO.test(groups[i].lines[0].trim()) || NUMERAL.test(groups[i].lines[0].trim());
   const list = [...said].sort((a, b) => a - b)[0];
   const firstHead = kinds.findIndex((k, i) => k && begins(i));
   const lim = list > 0 && list < 14 ? list : firstHead > 0 && firstHead < 9 ? firstHead : Math.min(3, groups.length);
   for (let i = 0; i < lim; i++) {
     const one = plain(groups[i]);
+    if (story.han && (hanHead(one) || said.has(i))) break;
     if (one.length > 140 || groups[i].lines.length > 5 || (groups[i].lines.length === 1 && single && one.length > 90)) break;
     if (told && !norm(one).includes(norm(story.title)) && norm(one) !== norm(story.author)) break;
     let by = one.match(/^(?:by|von|par|di|de|von|written by|του|τοῦ)\s+(.{3,60})$/i) || one.match(/^(?:an? )?(?:\p{L}+ ){0,2}(?:novel(?:la)?|roman(?:ce)?|novelle|erzählung(?:en)?|stor(?:y|ies)|tales?|poems?|gedichte|comedy|tragedy|play|trauerspiel|lustspiel|schauspiel|romanzo|novela) (?:by|von|de|di|par) (\p{L}.{2,60})$/iu);

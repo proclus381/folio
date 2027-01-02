@@ -112,7 +112,7 @@ export class BookUI {
     const r = app.reader;
     const { meta } = r;
     if (this.searched !== r) return this.openWords();
-    const outline = (r.outline || meta.outline || []).slice(0, 400);
+    const outline = r.outline || meta.outline || [];
     const page = r.pageHere();
     let here = -1;
     outline.forEach((o, i) => o.page && (meta.rtl ? o.page >= page : o.page <= page + (r.solo ? 0 : 1)) && (here = i));
