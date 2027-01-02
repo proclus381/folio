@@ -4,7 +4,7 @@
 // with the pen lets you write on.
 
 import { clamp } from './anim.js';
-import { LEAD, longest, pressures, write } from './hand.js';
+import { longest, pressures, write } from './hand.js';
 import { TOOL_KIND, inkSettings, makeStroke, pointFactors } from './ink.js';
 
 const UNIT = 0.00098; // of a page's height: a tenth of a small letter's (they are about 2 mm high)
@@ -27,6 +27,8 @@ export class Notes {
     if (old) {
       const { txt, pts } = old[0];
       n = { page, x: pts[0] - txt.x, y: pts[1] - txt.y, wide: txt.wide, unit: txt.unit, was: old, as: old[0] };
+      // (it once ran off the paper: written anew, though not a word is changed)
+      n.anew = old.some((s) => s.pts.some((q, i) => !(i % 2) && q > 0.997));
       field().value = txt.t;
       this.ink.lift(page, old);
     } else {
@@ -70,13 +72,16 @@ export class Notes {
     const { aspect } = n;
     const text = field().value;
     // (a word a little longer than the line: all of it is written smaller, though not so small that the pen would fill it)
-    const small = clamp(n.wide / longest(text), 0.86, 1);
+    let small = clamp(n.wide / longest(text), 0.86, 1);
+    let w = write(text, n.wide / small);
+    // (nor does it run off the foot of the page: a very long one is written smaller, too)
+    while (small > 0.45 && ((w.lines - 1) * w.lead + 28) * n.unit * small > 0.97) w = write(text, n.wide / (small *= 0.92));
     const unit = n.unit * small;
-    const w = write(text, n.wide / small);
     // (at the foot of a page it grows upward)
-    const foot = 0.988 - ((w.lines - 1) * LEAD + 8) * unit;
+    const foot = 0.988 - ((w.lines - 1) * w.lead + 8) * unit;
     n.top = Math.max(0.02, Math.min(n.y, foot));
     n.at = w.at;
+    n.lead = w.lead;
     n.now = unit;
     const { w: thick, tool, ...as } = n.as;
     const sens = inkSettings.get(tool).pressure;
@@ -99,7 +104,7 @@ export class Notes {
     const unit = n.now;
     const [x, line] = n.at[Math.min(f.selectionStart ?? 0, n.at.length - 1)] || [0, 0];
     const u = n.x + ((x + 0.6) * unit) / n.aspect;
-    const v = n.top + line * LEAD * unit;
+    const v = n.top + line * n.lead * unit;
     const a = this.pagePx(n.page, u + (16 * 0.17 * unit) / n.aspect, v - 16 * unit);
     const b = this.pagePx(n.page, u - (4 * 0.17 * unit) / n.aspect, v + 4 * unit);
     const c = document.getElementById('caret');
@@ -133,7 +138,7 @@ export class Notes {
       for (const s of n.strokes) s.n = id;
       first.txt = { t: text, x: round(first.pts[0] - n.x), y: round(first.pts[1] - n.top), wide: Math.round(n.wide), unit: +n.unit.toPrecision(4) };
     }
-    const same = n.was.length && n.was[0].txt.t === text;
+    const same = n.was.length && n.was[0].txt.t === text && !n.anew;
     this.ink.lay(n.page, n.was, same ? n.was : text ? n.strokes : []);
     this.updateBar();
     this.app.invalidate();

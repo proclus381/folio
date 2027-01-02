@@ -258,11 +258,13 @@ function letter(c) {
 // A word in another script (Russian, Hebrew, Arabic, Chinese …) is written after the letters this device has: they are drawn
 // large, thinned to the line a pen would follow, and that is followed.
 const FOREIGN = `"Segoe Print", "Bradley Hand", "Noteworthy", "Hiragino Maru Gothic ProN", "Kaiti SC", "KaiTi", system-ui, sans-serif`;
+// (a Chinese sign: as a brush writes it, and all of them after the same letters; Japanese has its kana from the first of these)
+const BRUSH = `"Kaiti SC", "STKaiti", "KaiTi", "Kaiti TC", "BiauKai", "DFKai-SB", ${FOREIGN}`;
 const EM = 72;
 let sheet = null;
-function traced(word) {
+function traced(word, fonts = FOREIGN) {
   sheet ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  const font = `${EM}px ${FOREIGN}`;
+  const font = `${EM}px ${fonts}`;
   sheet.font = font;
   const wide = Math.ceil(sheet.measureText(word).width);
   const W = (sheet.canvas.width = Math.min(4000, wide + 24));
@@ -317,23 +319,45 @@ function traced(word) {
 }
 
 const glyphs = new Map();
+// Chinese and Japanese are written without spaces: a line may end after any sign, but no stop or closing bracket begins one,
+// and no opening bracket ends one.
+const SIGN = '\\u2e80-\\u2fdf\\u3001-\\u9fff\\uf900-\\ufaff\\ufe30-\\ufe4f\\uff00-\\uffef\\u{20000}-\\u{3ffff}';
+const OPEN = '（「『【《〈〔［｛“‘(\\[';
+const SHUT = '，。、；：？！）」』】》〉〕］｝”’…—～·,.;:!?)\\]々ーぁぃぅぇぉっゃゅょァィゥェォッャュョ';
+const HAN = `[${OPEN}]*(?![${OPEN}${SHUT}])[${SIGN}][${SHUT}]*`;
+const PARTS = new RegExp(`\\n|[^\\S\\n]+|${HAN}|(?:(?!${HAN})[^\\s${SIGN}])+[${SHUT}]*|\\S`, 'gu');
+const isSign = new RegExp(`[${SIGN}]`, 'u');
+const bySign = new RegExp(`([${SIGN}])`, 'u');
+const KANA = /[\u3041-\u30ff]/;
+/** What a line may not be ended in: words, single Chinese signs with the stops after them; and spaces, and ends of lines. */
+const partsOf = (text) => text.match(PARTS) || [];
 /** A word in pieces: [{ c, ways, w, left }], every letter by itself, or the whole of it if it is in another script. */
-function pieces(word) {
+function pieces(word, kana = false) {
+  if (isSign.test(word)) {
+    return word.split(bySign).filter(Boolean).flatMap((c) => {
+      if (!isSign.test(c)) return pieces(c);
+      const key = kana ? c : `${c}\n`; // (the same sign in two hands)
+      if (!glyphs.has(key)) glyphs.set(key, { ...traced(c, kana ? FOREIGN : BRUSH), sign: true });
+      return [{ ...glyphs.get(key), n: c.length }];
+    });
+  }
   const cs = word.match(/\P{M}\p{M}*/gu) || [];
   const got = cs.map((c) => {
     if (!glyphs.has(c)) glyphs.set(c, letter(c));
     return glyphs.get(c);
   });
   if (got.every(Boolean)) return got.map((g, i) => ({ ...g, n: cs[i].length }));
-  if (!glyphs.has(word)) glyphs.set(word, traced(word));
-  return [{ ...glyphs.get(word), n: word.length }];
+  const whole = `${word}\t`; // (a word of one letter is not that letter, which it hasn't)
+  if (!glyphs.has(whole)) glyphs.set(whole, traced(word));
+  return [{ ...glyphs.get(whole), n: word.length }];
 }
 
 /**
  * Lay a text out by hand. wide: how much room there is (units). → { ways: [[[x, y]…]…], at: where the pen stands before each
- * letter and after the last [x, line], lines, w }. y goes up from the first line's foot; the lines are LEAD apart.
+ * letter and after the last [x, line], lines, lead, w }. y goes up from the first line's foot; the lines are `lead` apart.
  */
-export const LEAD = 27;
+const LEAD = 27;
+const HANLEAD = 35; // (Chinese signs fill their whole height)
 const LEAN = 0.27;
 /** The same way, as a hand in a hurry takes it: its corners cut (`cut` units about each point), a point every unit and a half. */
 function hurried(P, cut) {
@@ -380,7 +404,9 @@ export function write(text, wide) {
     return drift(i + 97 * n) * (1 - e) + drift(i + 1 + 97 * n) * e;
   };
   text = text.normalize('NFC');
-  for (const part of text.match(/\n|[^\S\n]+|[^\s]+/g) || []) {
+  const kana = KANA.test(text);
+  const lead = isSign.test(text) ? HANLEAD : LEAD;
+  for (const part of partsOf(text)) {
     if (part === '\n') {
       at.push([x, line]);
       line++;
@@ -388,13 +414,13 @@ export function write(text, wide) {
       continue;
     }
     if (/^\s/.test(part)) {
-      for (const _ of part) {
+      for (const c of part) {
         at.push([x, line]);
-        x += GAP.space * (1 + 0.16 * drift(k + 5));
+        x += (c === '\u3000' ? 27 : GAP.space) * (1 + 0.16 * drift(k + 5));
       }
       continue;
     }
-    const gs = pieces(part);
+    const gs = pieces(part, kana);
     const w = gs.reduce((s, g) => s + g.left + g.w + GAP.letter, 0);
     if (x > 0 && x + w > wide + 4) {
       line++;
@@ -410,7 +436,7 @@ export function write(text, wide) {
     gs.forEach((g, nth) => {
       if (x > 0 && x + g.w > wide + 4) {
         // (a word longer than the line)
-        out.push([[x, lift + 5.6 - line * LEAD], [x + 3.4, lift + 6 - line * LEAD]]);
+        if (!g.sign) out.push([[x, lift + 5.6 - line * lead], [x + 3.4, lift + 6 - line * lead]]);
         line++;
         x = 0;
         run = null;
@@ -422,7 +448,7 @@ export function write(text, wide) {
       const broad = (g.plain ? 1 : 0.9) * big * (1 + 0.1 * drift(k * 7 + 4) + 0.6 * tired);
       const slant = lean + 0.035 * drift(k * 3 + 1);
       const from = x + g.left;
-      const foot = lift + 0.45 * drift(k * 5 + 2) + 0.9 * roam((x + 60 * line) / 30, 1) + 0.012 * x - line * LEAD;
+      const foot = lift + 0.45 * drift(k * 5 + 2) + 0.9 * roam((x + 60 * line) / 30, 1) + 0.012 * x - line * lead;
       const put = (P, dx = 0, dy = 0) => P.map(([a, b]) => {
         const s = (a + 0.7 * b + 13 * k) / 7;
         return [from + (a + dx) * broad + (g.plain ? 0 : slant * b) + 0.42 * roam(s, 2), foot + (b + dy) * high + 0.42 * roam(s, 3)];
@@ -461,13 +487,13 @@ export function write(text, wide) {
     out.push(...late);
   }
   at.push([x, line]);
-  return { ways: out.map((P) => hurried(P, 0.95)), at, lines: line + 1, w: most };
+  return { ways: out.map((P) => hurried(P, 0.95)), at, lines: line + 1, lead, w: most };
 }
 
 /** How long the longest word is. */
 export function longest(text) {
   let most = 1;
-  for (const part of text.normalize('NFC').match(/\S+/g) || []) most = Math.max(most, pieces(part).reduce((s, g) => s + g.left + g.w + GAP.letter, 0));
+  for (const part of partsOf(text.normalize('NFC')).filter((q) => q.trim())) most = Math.max(most, pieces(part).reduce((s, g) => s + g.left + g.w + GAP.letter, 0));
   return most;
 }
 
