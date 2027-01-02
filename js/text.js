@@ -164,13 +164,20 @@ export async function readPage(doc, n, place = 0) {
     const x1 = turned ? x0 + h : x0 + it.width;
     const base = m[5];
     const left = !turned && OURS.test(it.str); // (Hebrew, Arabic: read from the right)
+    // (the way back from words that went to the left is no space)
+    if (L && L.left && !it.str.trim() && !it.hasEOL && x0 < L.px - 0.16 * L.hy && x1 > L.px - 0.3 * L.hy) continue;
     if (L) {
       const level = Math.abs(base - L.by) < 0.5 * Math.max(h, L.hy) && !turned && !L.turned;
-      // (a line from the right goes on at its left; a few Latin words in it begin further on, and come back)
+      // (a line from the right goes on at its left; a few Latin words in it begin further on, and come back. In a Latin line it
+      // is the others that do: next to the one before, to its left)
+      const next = level && (left || L.left) && x1 < L.lx + 0.6 * L.hy && x1 > L.lx - 2.6 * Math.max(h, L.hy);
       const back = level && (left || L.left) && x1 < L.qx + 0.6 * L.hy;
-      if (back || (level && L.left && x0 > L.wx - 0.6 * L.hy && x1 < L.px)) {
-        if ((back ? L.qx - x1 : x0 - L.wx) > 0.16 * Math.min(h, L.hy)) if (!/[\s\u00ad]$/.test(str.slice(-1)) && !/^\s/.test(it.str)) add(' ', ox + x1 * sx, ox + Math.max(x1, L.qx) * sx);
-      } else if (!level || x0 <= L.px - 0.6 * L.hy || x0 >= L.px + 2.6 * Math.max(h, L.hy)) close();
+      const ahead = level && ours && x0 >= L.px + 2.6 * Math.max(h, L.hy) && leadsTo(items, k, L.px + 2.6 * Math.max(h, L.hy) - x0, h);
+      if (next && !back) {
+        if (L.lx - x1 > 0.16 * Math.min(h, L.hy) && !/[\s\u00ad]$/.test(str.slice(-1)) && !/^\s/.test(it.str)) add(' ', ox + x1 * sx, ox + L.lx * sx);
+      } else if (back || (level && L.left && x0 > L.wx - 0.6 * L.hy && x1 < L.px)) {
+        if ((back ? L.qx - x1 : Math.min(x0 - L.wx, Math.max(0, L.px - x0))) > 0.16 * Math.min(h, L.hy)) if (!/[\s\u00ad]$/.test(str.slice(-1)) && !/^\s/.test(it.str)) add(' ', ox + x1 * sx, ox + Math.max(x1, L.qx) * sx);
+      } else if (!level || x0 <= L.px - 0.6 * L.hy || (x0 >= L.px + 2.6 * Math.max(h, L.hy) && !ahead)) close();
       else if (x0 - L.px > 0.16 * Math.min(h, L.hy) && !/[\s\u00ad]$/.test(str.slice(-1)) && !/^\s/.test(it.str)) add(' ', ox + L.px * sx, ox + x0 * sx);
     }
     if (!it.str.trim()) {
@@ -184,7 +191,7 @@ export async function readPage(doc, n, place = 0) {
       xe.pop();
     }
     big = L ? big : null;
-    if (!L) L = { a: str.length, b: 0, x0: Infinity, x1: 0, y0: Infinity, y1: 0, base: 0, h: 0, by: base, hy: h, px: x1, qx: x0, wx: x1, left: fromRight, turned };
+    if (!L) L = { a: str.length, b: 0, x0: Infinity, x1: 0, y0: Infinity, y1: 0, base: 0, h: 0, by: base, hy: h, px: x1, qx: x0, lx: x0, wx: x1, left: fromRight, turned };
     const st = styles[it.fontName] || {};
     const up = Math.min(0.95, Math.max(0.68, st.ascent || 0.8));
     const down = Math.min(0.34, Math.max(0.16, -(st.descent || -0.2)));
@@ -195,7 +202,8 @@ export async function readPage(doc, n, place = 0) {
     L.left ||= left;
     L.px = Math.max(L.px, x1);
     L.qx = Math.min(L.qx, x0);
-    L.wx = x1; // (where the last word ends)
+    L.wx = x1; // (where the last word ends, and begins)
+    L.lx = x0;
     L.x0 = Math.min(L.x0, ox + x0 * sx);
     L.x1 = Math.max(L.x1, ox + x1 * sx);
     L.y0 = Math.min(L.y0, oy + (base - up * h) * sy);
@@ -319,6 +327,21 @@ function readColumns(items, styles, vp, place) {
     for (const n of notes) put(n.bits, n.x, n.h);
   }
   return place ? { str, xs, xe, ys, ye, lines, place, down: true } : { str };
+}
+
+/** Do the words from items[k] on go to the left, one beside the other, so far that they reach the line there is? (to: how far, from its left) */
+function leadsTo(items, k, to, h) {
+  const { transform: t } = items[k];
+  let x = 0;
+  for (let j = k + 1; j < items.length && x > to; j++) {
+    const o = items[j];
+    if (!o.str.trim() || !o.width) continue;
+    const from = o.transform[4] - t[4];
+    const end = from + o.width;
+    if (Math.abs(o.transform[5] - t[5]) > 0.5 * h || end > x + 0.6 * h || end < x - 2.6 * h) return false;
+    x = from;
+  }
+  return x <= to;
 }
 
 const OURS = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;

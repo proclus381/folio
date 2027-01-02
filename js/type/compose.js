@@ -13,7 +13,7 @@ import { greekHead, greekNames } from './greeknames.js';
 import { longS, typed, unquoted, greekNumber, calmed, letterNumber, lowQuotes } from './letters.js';
 import { breakLines, fill, FORCED, NEVER } from './lines.js';
 import { Pdf } from './pdf.js';
-import { RTL, goesRight, leftward } from './rtl.js';
+import { RTL, leansRight, leftward } from './rtl.js';
 import { bar, ornament, rule } from './ornaments.js';
 
 const MM = 72 / 25.4;
@@ -303,6 +303,8 @@ export class Book {
     }
     // pieces that may stand alone at the end of a line: after a dash or a hyphen of its own
     const bits = text.split(/(?<=[\p{L}\p{N}][-–—/]+)(?=[\p{L}\p{N}(„“‘"])|(?<=—)(?=\S)/u);
+    // (a date like 12/5/1987 keeps its order also in a book read from the right: it stays one piece there)
+    if (this.fromRight) for (let b = bits.length - 1; b; b--) if (/\p{Nd}\/$/u.test(bits[b - 1]) && /^\p{Nd}/u.test(bits[b])) bits.splice(b - 1, 2, bits[b - 1] + bits[b]);
     let pos = 0;
     for (let b = 0; b < bits.length; b++) {
       const bit = bits[b];
@@ -431,7 +433,7 @@ export class Book {
       // (a paragraph of Hebrew or Arabic ends its lines at the left)
       if (this.fromRight) {
         // (one in Latin letters, in a book read from the right, ends its lines where those do)
-        if (goesRight(t)) Object.assign(m, { end: true, justify: false, first: 0 });
+        if (leansRight(t)) Object.assign(m, { end: true, justify: false, first: 0, latin: true });
       } else if (RTL.test(t) && (t.match(/[\u0590-\u08ff]/g) || []).length > 0.6 * (t.match(/\p{L}/gu) || []).length) Object.assign(m, { end: true, justify: false, hyph: false, first: 0 });
     }
     if (b.align === 'center') {
@@ -1098,7 +1100,7 @@ export class Book {
 
   // ---------------------------------------------------------------- printing
   /** One line of items, justified or not, from x on. note(id): its number on this page. */
-  putLine(pdf, { items, ln, size, len, x, y, justify, last, center, end, note }) {
+  putLine(pdf, { items, ln, size, len, x, y, justify, last, center, end, latin, note }) {
     const { type, look } = this;
     const parts = []; // { shape, sp }
     const under = [];
@@ -1163,7 +1165,7 @@ export class Book {
     if (this.fromRight) {
       parts.forEach((p, q) => (p.o = q));
       const shaped = (p, way) => ((p.sh = type.shape(p.says, p.style, 0, way)), (p.w = p.sh.w), p);
-      leftward(parts, (p) => p.says || '', shaped, (p, n) => [shaped({ ...p, says: p.says.slice(0, n) }), shaped({ ...p, says: p.says.slice(n), o: p.o + 0.5 })]);
+      leftward(parts, (p) => p.says || '', shaped, (p, n) => [shaped({ ...p, says: p.says.slice(0, n) }), shaped({ ...p, says: p.says.slice(n), o: p.o + 0.5 })], latin);
     }
     else if (rtl) {
       for (let q = 0; q < parts.length; q++) {
@@ -1393,7 +1395,7 @@ export class Book {
         // (his name first, also in what is read out of the page: a word may go on in the next line)
         if (r.who) this.putWho(pdf, r.who, x, m.left, y);
         for (let q = ln.a; q <= ln.b; q++) if (items[q].margin) edge.set(y, [...(edge.get(y) || []), items[q].margin]);
-        const [a, b] = this.putLine(pdf, { items, ln, size: m.size, len: widthOf(r.k), x: X, y, justify: m.justify, last: r.k === r.n - 1 || items[ln.b].p === FORCED, center: m.center, end: m.end, note });
+        const [a, b] = this.putLine(pdf, { items, ln, size: m.size, len: widthOf(r.k), x: X, y, justify: m.justify, last: r.k === r.n - 1 || items[ln.b].p === FORCED, center: m.center, end: m.end, latin: m.latin, note });
         spots.push([r.i, items[ln.a] && items[ln.a].at !== undefined ? items[ln.a].at : 0, a, b, y]);
         // the count of the lines, beside the verse
         const { no } = this.story.blocks[r.i];

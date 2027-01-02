@@ -209,13 +209,15 @@ export class Case {
       // (each sign says its letter, one that stands for two the second first: whoever reads the page turns all of it back)
       track = 0; // (its letters hang together)
       let kind = '';
-      seen(text.normalize('NFC')).forEach((u) => {
+      seen(text.normalize('NFC')).forEach((u, k, all) => {
         const cp = u.c.codePointAt(0);
         const f = this.faceFor(cp, style) || this.faceFor(0x25a1, style);
         if (!f) return;
         const g = f.map.get(f.map.has(cp) ? cp : 0x25a1);
         // (stops, brackets and figures by themselves: each piece is read in its own way)
-        const now = OURS.test(u.c) ? 'r' : /[\p{L}\p{N}]/u.test(u.c) ? 'n' : '';
+        // (3.50 and 12/5/1987 are one)
+        const within = /[.,:/٫٬]/.test(u.c) && [all[k - 1], all[k + 1]].every((o) => o && /\p{Nd}/u.test(o.c));
+        const now = within ? 'n' : OURS.test(u.c) ? 'r' : /[\p{L}\p{N}]/u.test(u.c) ? 'n' : '';
         if (this.fromRight && (!now || now !== kind)) run = null;
         kind = now;
         put(f, g, 1, 0, Array.from(u.says).filter((c) => !(u.marks || []).includes(c)).reverse().join(''));

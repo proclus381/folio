@@ -63,15 +63,39 @@ export const OURS = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
 /** Is this written from the left, though the book is read from the right? Figures and points go with what is around them. */
 export const goesRight = (t) => !OURS.test(t) && LATIN.test(t);
 
+/** … and does this begin so and go on so, though there may be a few words in it that are read from the right? */
+export const leansRight = (t) => goesRight(t) || (LATIN.test((t.match(/\p{L}/u) || [''])[0]) && (t.match(new RegExp(LATIN, 'gu')) || []).length > (t.match(/(?=\p{L})[\p{Script=Hebrew}\p{Script=Arabic}]/gu) || []).length);
+
 const OPEN = '([{«“„‘';
 const SHUT = ')]}»”“’';
 /**
  * The words of a line in a book read from the right, as they follow each other from there. Words in Latin letters among them
  * keep their own way, also several in a row: those are turned round. says(part): its word ('' for a space or a picture);
  * shape(part, way): it is made anew, as it looks among Latin ones ('l'); cut(part, at): two of one. What stands before and
- * after the Latin words, a stop or a bracket that doesn't belong to them, stays outside.
+ * after the Latin words, a stop or a bracket that doesn't belong to them, stays outside. latin: the line is of a paragraph in
+ * Latin letters, and it is the others among them that go the other way.
  */
-export function leftward(parts, says, shape, cut) {
+export function leftward(parts, says, shape, cut, latin = false) {
+  if (latin) {
+    for (let q = 0; q < parts.length; q++) {
+      if (!OURS.test(says(parts[q]))) {
+        if (says(parts[q])) shape(parts[q], 'l');
+        continue;
+      }
+      let e = q;
+      for (let z = q + 1; z < parts.length && !goesRight(says(parts[z])); z++) if (OURS.test(says(parts[z]))) e = z;
+      const t = says(parts[e]);
+      let n = t.length;
+      while (n > 1 && /[.,;:!?…]/.test(t[n - 1])) n--;
+      if (n < t.length) {
+        parts.splice(e, 1, ...cut(parts[e], n));
+        shape(parts[e + 1], 'l');
+      }
+      parts.splice(q, e - q + 1, ...parts.slice(q, e + 1).reverse());
+      q = n < t.length ? e + 1 : e;
+    }
+    return parts.reverse();
+  }
   const alone = !parts.some((p) => OURS.test(says(p))); // (a line with nothing else in it, a title page's perhaps)
   for (let q = 0; q < parts.length; q++) {
     if (!goesRight(says(parts[q])) && !(alone && says(parts[q]))) continue;
