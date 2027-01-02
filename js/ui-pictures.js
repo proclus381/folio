@@ -6,6 +6,7 @@ import { bindingKind } from './binding.js';
 import { bookDims } from './book3d.js';
 import { coverArt, spineArt } from './stamping.js';
 import * as store from './store.js';
+import { coverPicture, spinePicture } from './textures.js';
 
 const at = (name) => new URL(`../assets/ui/${name}.webp`, import.meta.url).href;
 
@@ -76,23 +77,27 @@ export async function drawTool(canvas, kind, rgb = [0, 0, 0]) {
 // ------------------------------------------------------------------ a book's cover and spine
 let grain = null;
 
-/** What stamping.js made (rows from the bottom up), on its cloth, `h` CSS pixels high. */
+/** What stamping.js made (rows from the bottom up; null: nothing), on its cloth, `h` CSS pixels high. */
 async function bound(tex, look, h, cmW, cmH) {
-  const { data, width, height } = tex.image;
-  const art = document.createElement('canvas');
-  art.width = width;
-  art.height = height;
-  const row = new ImageData(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length).slice(), width, height);
-  for (let i = 3; i < row.data.length; i += 4) row.data[i] = 255;
-  art.getContext('2d').putImageData(row, 0, 0);
-  tex.dispose();
   const c = blank(h, cmW / cmH);
   const x = c.getContext('2d');
-  x.save();
-  x.scale(1, -1);
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(art, 0, -c.height, c.width, c.height);
-  x.restore();
+  x.fillStyle = look.cloth;
+  x.fillRect(0, 0, c.width, c.height);
+  if (tex) {
+    const { data, width, height } = tex.image;
+    const art = document.createElement('canvas');
+    art.width = width;
+    art.height = height;
+    const row = new ImageData(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length).slice(), width, height);
+    for (let i = 3; i < row.data.length; i += 4) row.data[i] = 255;
+    art.getContext('2d').putImageData(row, 0, 0);
+    tex.dispose();
+    x.save();
+    x.scale(1, -1);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(art, 0, -c.height, c.width, c.height);
+    x.restore();
+  }
   grain ??= load('bindings').catch(() => null);
   const g = await grain;
   if (g) {
@@ -117,29 +122,36 @@ function blank(h, aspect) {
 
 const dimsOf = (app, meta) => bookDims(meta.pages, meta.aspect, app.paperFor(meta).calRel);
 
+/** A stored picture as it is on the book, cut for it; null: there is none. */
+async function printedOn(blob, h, aspect, cut) {
+  const im = await blob.then((b) => b && createImageBitmap(b)).catch(() => null);
+  if (!im) return null;
+  const from = cut(im);
+  im.close();
+  const c = blank(h, aspect);
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(from, 0, 0, c.width, c.height);
+  return c;
+}
+
 /** A book's front cover as `look` binds it. */
 export async function coverPic(app, meta, look, h) {
   const d = dimsOf(app, meta);
-  if (look.coverMode === 'image' || look.coverMode === 'own') {
-    const blob = await (look.coverMode === 'own' ? store.getOwnCover(meta.id) : store.getCover(meta.id)).catch(() => null);
-    const im = blob && (await createImageBitmap(blob).catch(() => null));
-    if (im) {
-      const c = blank(h, d.Wc / d.Hc);
-      const s = Math.max(c.width / im.width, c.height / im.height);
-      const x = c.getContext('2d');
-      x.imageSmoothingQuality = 'high';
-      x.drawImage(im, (c.width - im.width * s) / 2, (c.height - im.height * s) / 2, im.width * s, im.height * s);
-      im.close();
-      return c;
-    }
-  }
-  return bound(coverArt(meta, look, d.Wc, d.Hc, 1, 26), look, h, d.Wc, d.Hc);
+  const blob = look.coverMode === 'own' ? store.getOwn(meta.id) : look.coverMode === 'image' ? store.getCover(meta.id) : null;
+  return (blob && (await printedOn(blob, h, d.Wc / d.Hc, (im) => coverPicture(im, d.Wc / d.Hc)))) || bound(coverArt(meta, look, d.Wc, d.Hc, 1, 26), look, h, d.Wc, d.Hc);
 }
 
 /** Its spine. */
 export async function spinePic(app, meta, look, h) {
   const d = dimsOf(app, meta);
-  return bound(spineArt(meta, look, d.arc, d.Hc, d.T + 0.35, 1, 26), look, h, d.arc, d.Hc);
+  return (look.spineStyle === 'own' && (await printedOn(store.getOwn(meta.id, 'spine'), h, d.arc / d.Hc, (im) => spinePicture(im, d.arc, d.Hc, d.T + 0.35)))) || bound(spineArt(meta, look, d.arc, d.Hc, d.T + 0.35, 1, 26), look, h, d.arc, d.Hc);
+}
+
+/** Its back: the bare binding, or a picture of yours. */
+export async function backPic(app, meta, look, h) {
+  const d = dimsOf(app, meta);
+  return (look.back === 'own' && (await printedOn(store.getOwn(meta.id, 'back'), h, d.Wc / d.Hc, (im) => coverPicture(im, d.Wc / d.Hc)))) || bound(null, look, h, d.Wc, d.Hc);
 }
 
 /** How thick and how tall a book is, in the pixels of a list's row. */

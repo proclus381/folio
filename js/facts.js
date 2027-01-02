@@ -31,6 +31,14 @@ export function learn(meta, what, from) {
   if (changed) meta.facts = { ...f, by };
   return changed;
 }
+/** It is called otherwise now: what the lists knew was of a book of the old name. */
+export function unlearn(meta) {
+  if (!meta.facts) return;
+  const { asked, ...f } = meta.facts;
+  f.by = { ...(f.by || {}) };
+  for (const [k, from] of Object.entries(f.by)) if (from === 'lists') delete f[k], delete f.by[k];
+  meta.facts = f;
+}
 export const langOf = (m) => ((m.facts && m.facts.lang) || (m.text && m.text.lang) || '').slice(0, 3).replace(/-.*/, '') || null;
 
 // ------------------------------------------------------------------ who

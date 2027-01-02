@@ -3,6 +3,7 @@
 
 import { moved } from './doings.js';
 import { newShelfId, orderBetween, saveShelves, seedManualOrder, sortBooks } from './arrange.js';
+import { unlearn } from './facts.js';
 import { bare, joined, partsOf, remember, rename, tidy, typed, way, within } from './places.js';
 
 const text = (path) => path.join('\n');
@@ -127,8 +128,21 @@ export class Placing {
   async renameBook(meta, title, author) {
     const now = { title, author };
     const was = meta.title;
+    const who = meta.author;
     await this.doings.run(() => void Object.assign(this.mine(meta), now), { say: was === title ? null : moved(was, title) });
-    await this.updateMeta(Object.assign(meta, now), { retexture: true });
+    const m = Object.assign(this.mine(meta), now);
+    const known = this.calledAnew(m, who !== author);
+    await this.updateMeta(Object.assign(meta, now, { look: m.look, facts: m.facts }), { retexture: true });
+    const more = await known;
+    if (more) meta.facts = this.mine(meta).facts;
+    return more;
+  }
+
+  /** It has another name now: it may be another's book, or about something else, and its binding goes by that. → is more known of it now? */
+  calledAnew(meta, other) {
+    if (other) this.dyeAgain(meta);
+    unlearn(meta);
+    return this.learnFacts([meta]).catch((e) => void console.warn('facts', e));
   }
 
   /**

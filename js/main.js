@@ -32,7 +32,8 @@ import { turnAround } from './turned.js';
 import { canvasToBlob, openPdf, turnedDoc, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
 import { GROUPS, ORDERS, layout as arrangeLayout, sortBooks, loadShelves, saveShelves, latestShelves, reconcileShelves, newShelfId, seedManualOrder } from './arrange.js';
-import { chooseLook, coverPicture, hexToRgb, luminance } from './textures.js';
+import { coverPicture, luminance } from './textures.js';
+import { clothFor, Dyes, dyeOld } from './looks.js';
 import { PaperMaps } from './papermaps.js';
 import { resetBook } from './textbook.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
@@ -43,7 +44,6 @@ const BIN_DAYS = 30;
 const FOV = 18;
 
 /** Two colours the same but for rounding? */
-const near = (a, b) => hexToRgb(a).every((v, i) => Math.abs(v - hexToRgb(b)[i]) <= 8);
 
 function pref(key, fallback) {
   try {
@@ -289,7 +289,8 @@ class App {
       // and the foils that stood apart from the rest (coral, mint) become gold
       if (['#e58a6a', '#9fd0c0'].includes(m.look.accent)) m.look.accent = '#d9ab5f';
     }
-    if (retype.length) store.putBooks(retype).catch((e) => console.warn('retype', e));
+    const dyed = new Set([...retype, ...dyeOld(this.metas)]);
+    if (dyed.size) store.putBooks([...dyed]).catch((e) => console.warn('dye', e));
     this.marks = await store.countMarks().catch(() => new Map());
     const laid = [];
     for (const m of this.metas) if (await this.lay(m)) laid.push(m);
@@ -304,7 +305,7 @@ class App {
     this.ui.setCount(this.metas.length);
     this.invalidate();
     this.backfillPaperTone();
-    setTimeout(() => this.plainCovers().catch((err) => console.warn('covers', err)), 2500);
+    setTimeout(() => this.plainCovers().then(() => this.learnFacts()).catch((err) => console.warn('covers', err)), 2500);
   }
 
   /**
@@ -428,12 +429,8 @@ class App {
     const wrong = cur.coverV !== COVER_V && v.filled && !v.designed;
     if (cur.cut !== 1) cur.cut = cut;
     cur.coverV = COVER_V;
-    if (wrong) {
-      const was = chooseLook(cur.id, cur.title, { ...v, designed: true });
-      const { cloth, ink, accent, coverMode } = chooseLook(cur.id, cur.title, v);
-      // (a cloth of your own choice stays)
-      this.setLook(cur, near(cur.look.cloth, was.cloth) ? { cloth, ink, accent, coverMode } : { coverMode });
-    } else {
+    if (wrong) this.stampCover(cur);
+    else {
       await this.lay(cur);
       await store.putBook(cur);
     }
@@ -852,6 +849,7 @@ class App {
     const e = this.shelf.entries[i];
     if (!e) return;
     this.ui.closePanel();
+    this.shelf.turnRound(null); // (from its back it can't be opened)
     if (wrapped(e.meta)) return void this.unwrap(e.meta);
     if (Math.abs(this.shelf.p - i) > 0.02 || Math.abs(e.yaw) > 0.05) {
       // let the book finish turning face-out first
@@ -950,15 +948,15 @@ class App {
   async updateMeta(meta, { retexture = false } = {}) {
     await store.putBook(meta);
     if (retexture) {
-      this.shelf.refreshEntry(meta);
       this.sayTitles();
-      this.bookcase.stale(meta.id);
-      if (this.reader.isOpen && this.reader.meta.id === meta.id) this.reader.applyPaper(); // (its boards and endpapers, as it lies open)
+      this.redraw([meta]);
     }
     this.invalidate();
   }
 
-  setLook(meta, patch) {
+  /** yours: you say so yourself (then its cloth doesn't go by its author any more). */
+  setLook(meta, patch, yours = true) {
+    if (patch.cloth && yours) patch = { ...patch, dye: 'you' };
     // (the colour it came in stays on offer)
     if (patch.cloth && patch.cloth !== meta.look.cloth && !meta.look.first) patch = { ...patch, first: meta.look.cloth };
     const look = { ...meta.look, ...patch };
@@ -981,32 +979,41 @@ class App {
     if (this.theme === 'color') this.setTheme(look);
   }
 
-  /** A picture of yours on the front board; the binding takes its colour, as it does from a printed cover. */
-  async setOwnCover(meta, file) {
+  /** A picture of yours on its front ('own'), its spine or its back. The cloth stays; that of the picture on the front is there to choose. */
+  async setOwn(meta, part, file) {
     const url = URL.createObjectURL(file);
     let c;
     try {
       const im = new Image();
       im.src = url;
       await im.decode();
-      const k = Math.min(1, 1800 / Math.max(im.naturalWidth || 1200, im.naturalHeight || 1800));
+      const [iw, ih] = [im.naturalWidth || 1200, im.naturalHeight || 1800];
+      const k = Math.min(1, 1800 / Math.max(iw, ih));
+      const [w, h] = [iw, ih].map((v) => Math.max(1, Math.round(v * k)));
+      // (a spine that was photographed lying: its front was up, so its writing runs down)
+      const lies = part === 'spine' && iw > 2.2 * ih;
       c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round((im.naturalWidth || 1200) * k));
-      c.height = Math.max(1, Math.round((im.naturalHeight || 1800) * k));
+      [c.width, c.height] = lies ? [h, w] : [w, h];
       const x = c.getContext('2d', { willReadFrequently: true });
       x.imageSmoothingQuality = 'high';
       x.fillStyle = '#fff';
       x.fillRect(0, 0, c.width, c.height);
-      x.drawImage(im, 0, 0, c.width, c.height);
+      if (lies) x.setTransform(0, 1, -1, 0, h, 0);
+      x.drawImage(im, 0, 0, w, h);
     } finally {
       URL.revokeObjectURL(url);
     }
-    // (as it will be seen: cut to the board)
-    const e = this.shelf.all.get(meta.id);
-    const { cloth, ink, accent } = chooseLook(meta.id, meta.title, { ...analyseCover(coverPicture(c, e ? e.d.Wc / e.d.Hc : meta.aspect)), designed: true });
-    await store.putOwnCover(meta.id, await canvasToBlob(c, 'image/jpeg', 0.9));
+    const patch = { own: { coverMode: 'own' }, spine: { spineStyle: 'own' }, back: { back: 'own' } }[part];
+    if (part === 'own') {
+      // (as it will be seen: cut to the board)
+      const e = this.shelf.all.get(meta.id);
+      patch.pic = clothFor(analyseCover(coverPicture(c, e ? e.d.Wc / e.d.Hc : meta.aspect)));
+      const look = { ...meta.look, ...patch };
+      if (look.dye !== 'you') Object.assign(patch, this.dyesFor(meta).of({ ...meta, look })); // (nobody is known to have written it: then its colour goes by this)
+    }
+    await store.putOwn(meta.id, part, await canvasToBlob(c, 'image/jpeg', 0.9));
     c.width = c.height = 1;
-    this.setLook(meta, { coverMode: 'own', cloth, ink, accent });
+    this.setLook(meta, patch, false);
   }
 
   /**
@@ -1031,16 +1038,33 @@ class App {
         await store.putBook(cur);
         continue;
       }
-      const pic = await createImageBitmap(await store.getCover(id));
-      const c = document.createElement('canvas');
-      [c.width, c.height] = [pic.width, pic.height];
-      c.getContext('2d').drawImage(pic, 0, 0);
-      pic.close();
-      const was = chooseLook(id, cur.title, { ...analyseCover(c), designed: true });
-      const { cloth, ink, accent, coverMode } = chooseLook(id, cur.title, { designed: false });
-      // (a cloth of your own choice stays)
-      this.setLook(cur, near(cur.look.cloth, was.cloth) ? { cloth, ink, accent, coverMode } : { coverMode });
+      this.stampCover(cur);
     }
+  }
+
+  /** What is on its front was no cover: it gets a stamped one. (A cloth of your own choice stays.) */
+  stampCover(meta) {
+    const look = { ...meta.look, coverMode: 'cloth' };
+    this.setLook(meta, { coverMode: 'cloth', ...(look.dye !== 'you' && this.dyesFor(meta).of({ ...meta, look })) }, false);
+  }
+  /** What the other books are dyed in. */
+  dyesFor(meta) {
+    return new Dyes(this.metas.filter((m) => m.id !== meta.id));
+  }
+  /** It is by somebody else now: so is its cloth, if you didn't choose it. */
+  dyeAgain(meta) {
+    if (meta.look?.dye !== 'author') return;
+    meta.look = { ...meta.look, ...this.dyesFor(meta).of(meta) };
+    this.redraw([meta]);
+  }
+  /** These look otherwise now, wherever they stand. */
+  redraw(metas) {
+    for (const m of metas) {
+      this.shelf.refreshEntry(m);
+      this.bookcase.stale(m.id);
+      if (this.reader.isOpen && this.reader.meta.id === m.id) this.reader.applyPaper(); // (its boards and endpapers, as it lies open)
+    }
+    if (metas.length) this.invalidate();
   }
 
   /** Its cover went outside or came back in. */
@@ -1280,6 +1304,7 @@ class App {
             shelfName: s.name,
             order,
             sectionFor: (f) => g.sectionOf.get(f),
+            ask: (m) => this.askOne(m),
             onAdded: (m) => {
               this.metas.push(m);
               now.add(m.id);
@@ -1429,7 +1454,7 @@ class App {
       files,
       this.metas,
       (i, n, name) => (about ? about.step((i + 0.5) / n) : this.ui.toast(name, 60000, (i + 0.5) / n)),
-      { about, news: this.shelves.length > 0, order: this.sort === 'manual' ? Math.max(0, ...this.metas.map((m) => m.order || 0)) + 1024 : null },
+      { about, ask: (m) => this.askOne(m), news: this.shelves.length > 0, order: this.sort === 'manual' ? Math.max(0, ...this.metas.map((m) => m.order || 0)) + 1024 : null },
     );
     this.importDone({ added: res.added.length, skipped: res.skipped.length, failed: res.failed }, 2200);
     if (res.added.length && !this.reader.isOpen) {
@@ -1749,7 +1774,7 @@ class App {
       return;
     }
     const i = this.shelf.entryIndex(hit.entry);
-    if (i === this.shelf.selected && Math.abs(hit.entry.yaw) < 0.3) this.openSelected();
+    if (i === this.shelf.selected && (Math.abs(hit.entry.yaw) < 0.3 || hit.entry.turning)) this.openSelected();
     else this.shelf.select(i);
   }
 

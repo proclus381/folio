@@ -1306,6 +1306,23 @@ input[type='range']::-moz-range-thumb {
   min-height: 116px;
   padding-right: 34px;
 }
+#d-cover {
+  position: relative;
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+#d-cover svg {
+  position: absolute;
+  right: -9px;
+  bottom: -7px;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--fg);
+}
 .this-book canvas,
 .covers canvas {
   display: block;
@@ -1818,6 +1835,24 @@ input[type='range']::-moz-range-thumb {
   height: 28px;
   padding: 0;
   background: none;
+}
+.covers .own.of-spine span {
+  min-width: 40px;
+  display: flex;
+  justify-content: center;
+}
+.covers .own.of-spine:not(.empty) svg {
+  right: 50%;
+  margin-right: -13px;
+}
+.covers.designs {
+  flex-wrap: wrap;
+  gap: 14px 12px;
+  margin-top: 18px;
+  min-height: 0;
+}
+.covers.designs[hidden] {
+  display: none;
 }
 .covers .gap {
   flex: 1;

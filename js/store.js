@@ -183,11 +183,12 @@ export async function getNote(name) {
   return r ? r.note : null;
 }
 
-/** The picture you put on a book yourself. */
-export const getOwnCover = (id) => getCover(`${id}|own`);
-export function putOwnCover(id, blob) {
+/** The pictures you put on a book yourself: on its front ('own'), its spine, its back. */
+export const OWN = ['own', 'spine', 'back'];
+export const getOwn = (id, part = 'own') => getCover(`${id}|${part}`);
+export function putOwn(id, part, blob) {
   return tx(['covers'], 'readwrite', (t) => {
-    t.objectStore('covers').put({ id: `${id}|own`, blob });
+    t.objectStore('covers').put({ id: `${id}|${part}`, blob });
     commit(t);
   });
 }
@@ -202,7 +203,7 @@ export async function deleteBook(id) {
     t.objectStore('books').delete(id);
     t.objectStore('files').delete(id);
     t.objectStore('covers').delete(id);
-    t.objectStore('covers').delete(`${id}|own`);
+    for (const part of OWN) t.objectStore('covers').delete(`${id}|${part}`);
     const m = t.objectStore('marks');
     for (const k of keys) m.delete(k);
   });

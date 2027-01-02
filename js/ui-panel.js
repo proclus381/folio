@@ -8,13 +8,14 @@ import { SUBJECTS } from './find/subjects.js';
 import { fromOf, pageOf, readTo } from './leaves.js';
 import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './binding.js';
 import { GSM_RANGE, PAPER_ORDER, PAPER_TYPES, fullSettings } from './paper.js';
+import { DESIGNS, designName, suits } from './designs.js';
 import { SPINES } from './stamping.js';
 import * as store from './store.js';
 import { CLOTHS, CLOTH_NAMES } from './textures.js';
 import { flagsOf } from './markers.js';
 import { Numbers, fold } from './text.js';
 import { $, DESKTOP, books, choose, esc, field, fill, slider, typing, clearing, wantsDesktop } from './ui-common.js';
-import { SKIN_TILES, coverPic, spinePic, spineSize, tile } from './ui-pictures.js';
+import { SKIN_TILES, backPic, coverPic, spinePic, spineSize, tile } from './ui-pictures.js';
 
 const bytes = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(n > 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round((n || 0) / 1e3))} KB`);
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base', numeric: true });
@@ -37,6 +38,16 @@ function ask(body, act, go) {
   yes.addEventListener('click', () => go(open));
 }
 
+/** The pictures of your own a book can have: which part of its look (meta.look) is 'own' then, what it is called, and it. */
+const OWN_PICTURES = {
+  own: ['coverMode', 'A picture of your own', coverPic],
+  spine: ['spineStyle', 'A picture of your own on the spine', spinePic],
+  back: ['back', 'A picture of your own on the back', backPic],
+};
+
+/** Where on the book that part of its look is seen. */
+const SIDE_OF = { coverMode: 'front', design: 'front', spineStyle: 'spine', back: 'back' };
+
 export class PanelUI {
   initPanel() {
     const toggle = (id, mode, open) => $(id).addEventListener('click', () => (this.panelMode === mode ? this.closePanel() : open()));
@@ -58,6 +69,7 @@ export class PanelUI {
     if (!this.panel.contains(document.activeElement)) this.opener = this.app.tabbing ? document.activeElement : null;
     const inside = this.app.tabbing;
     this.closePopovers();
+    if (this.panelMode === 'details') this.app.shelf.turnRound(null);
     this.panelMode = mode;
     this.anew = null; // how it is shown again when what it shows has changed under it (something was taken back)
     this.panel.dataset.side = mode === 'index' || mode === 'book' || mode === 'bin' ? 'left' : 'right';
@@ -86,6 +98,7 @@ export class PanelUI {
       this.app.reader.forgetThumbs();
       this.syncFinder();
     }
+    if (was === 'details') this.app.shelf.turnRound(null);
     if (was === 'catalogue') this.leaveCatalogue();
     if (was === 'dicts') this.app.lexicon.rest();
     for (const id of ['now-btn', 'details-btn', 'type-btn', 'settings-btn', 'dict-btn']) $(id).setAttribute('aria-pressed', 'false');
@@ -469,7 +482,7 @@ export class PanelUI {
     const body = this.openPanel(
       'details',
       '',
-      `<div class="this-book"><div id="d-cover"></div><div><h1>${esc(meta.title)}</h1>${meta.author ? `<p>${esc(meta.author)}</p>` : ''}</div></div>
+      `<div class="this-book"><button type="button" id="d-cover" aria-label="Turn it round" title="Turn it round"></button><div><h1>${esc(meta.title)}</h1>${meta.author ? `<p>${esc(meta.author)}</p>` : ''}</div></div>
        <div class="goon">${reading ? '' : `<button type="button" class="btn main" data-act="open" aria-label="${go}" title="${go}">${ICON.open}${spread ? nums.name(page) : ''}</button>`}<div class="meter"><i style="width:${read({ ...meta, spread })}%"></i></div><span class="quiet">${reading ? `${nums.name(page)} / ` : ''}${reading ? nums.name(meta.pages) : meta.pages}</span></div>
        <div class="seg" role="tablist" style="margin-top:22px"${reading ? ' hidden' : ''}><button type="button" role="tab" data-tab="reading" aria-label="Contents and marks" title="Contents and marks">${ICON.index}</button><button type="button" role="tab" data-tab="book" aria-label="The book itself" title="The book itself">${ICON.book}</button></div>
        <div data-pane="reading">
@@ -488,7 +501,8 @@ export class PanelUI {
            <datalist id="f-sections">${sectionsOf(app.metas, meta.shelf).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div></section>
          <section><div class="cloths" role="radiogroup" aria-label="Colour">${this.clothTiles(look)}</div></section>
          <section><div class="kinds" role="radiogroup" aria-label="Bound in">${this.kinds(bindingKind(look), look.cloth)}<div class="confirm" data-ask="material-all"><button type="button" class="btn" data-act="material-all">All books</button><button type="button" class="btn" data-act="material-all-yes" aria-label="Bind all books like this" title="Bind all books like this" hidden>${ICON.check}</button><button type="button" class="btn" data-act="material-all-no" aria-label="Leave them" hidden>${ICON.close}</button></div></div></section>
-         <section><div class="covers" id="d-covers"></div></section>
+         <section><div class="covers" id="d-covers"></div><div class="covers designs" id="d-designs" role="group" aria-label="Design" hidden></div></section>
+         <section><div class="covers" id="d-spines"></div></section>
          ${meta.text ? '' : `<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
          ${meta.text ? `<section><button type="button" class="more" data-act="type">${ICON.type}<span>Type</span>${ICON.right}</button></section>` : ''}
          <section><h3>Paper</h3><div id="pe-book"></div><button type="button" class="btn" data-act="paper-lib"${meta.paper ? '' : ' hidden'}>Like the others</button></section>
@@ -500,11 +514,19 @@ export class PanelUI {
     const q = (sel) => body.querySelector(sel);
     const still = () => this.panelMode === 'details' && body.contains(cover);
     const cover = q('#d-cover');
-    const showCover = async () => {
-      const c = await coverPic(app, meta, meta.look, 116);
-      if (still()) cover.replaceChildren(c);
+    // (the picture at the head is the side you look at; the book on the table turns with it)
+    let side = 'front';
+    const showCover = async (now = side) => {
+      side = now;
+      if (!reading) app.shelf.turnRound(meta.id, side);
+      const c = await { front: coverPic, spine: spinePic, back: backPic }[side](app, meta, meta.look, 116);
+      if (!still() || now !== side) return;
+      cover.style.width ||= c.style.width;
+      cover.replaceChildren(c);
+      cover.insertAdjacentHTML('beforeend', ICON.around);
     };
     showCover();
+    cover.addEventListener('click', () => showCover({ front: 'spine', spine: 'back', back: 'front' }[side]));
     let made = false;
     this.tabs(body, reading ? 'book' : this.detailsTab || 'reading', (t) => {
       if (!reading) this.detailsTab = t;
@@ -536,9 +558,9 @@ export class PanelUI {
       const t = q('#f-title').value.trim();
       const a = q('#f-author').value.trim();
       if (!((t && t !== meta.title) || a !== (meta.author || ''))) return;
-      app.renameBook(meta, t || meta.title, a);
+      app.renameBook(meta, t || meta.title, a).then((more) => more && made && this.coversAnew()); // (it may be known what it is about, now)
       q('h1').textContent = meta.title;
-      showCover();
+      made ? this.coversAnew() : showCover();
       this.syncName();
     };
     for (const id of ['#f-title', '#f-author']) {
@@ -546,7 +568,10 @@ export class PanelUI {
       typing(q(id));
     }
     // (what you say of a book counts more than what anybody else does: facts.js)
-    const tell = () => app.tellOf(meta, { series: q('#f-series').value.trim() ? [q('#f-series').value.trim(), parseFloat(q('#f-no').value.replace(',', '.')) || null] : null, sub: q('#f-sub').value || null });
+    const tell = async () => {
+      await app.tellOf(meta, { series: q('#f-series').value.trim() ? [q('#f-series').value.trim(), parseFloat(q('#f-no').value.replace(',', '.')) || null] : null, sub: q('#f-sub').value || null });
+      this.coversAnew(); // (its cover goes by what it is about)
+    };
     for (const id of ['#f-series', '#f-no']) (q(id).addEventListener('change', tell), typing(q(id)));
     q('#f-sub').addEventListener('change', tell);
     const sel = q('#f-shelf');
@@ -596,9 +621,9 @@ export class PanelUI {
     box.innerHTML = `<div class="chips"><span style="align-self:center;color:var(--text2)">${ICON.mark}</span>${on.slice(0, 300).map((p) => `<button type="button" data-page="${p}" aria-label="Your marks on page ${esc(nums.name(p))}">${esc(nums.name(p))}</button>`).join('')}</div>`;
   }
 
-  /** The colours a binding comes in; one of its own stands first. */
+  /** The colours a binding comes in; its own stand first: the one it came in, that of your picture. */
   clothTiles(look) {
-    const cloths = [...new Set([look.first, look.cloth])].filter((c) => c && !CLOTHS.includes(c)).concat(CLOTHS);
+    const cloths = [...new Set([look.first, look.pic, look.cloth])].filter((c) => c && !CLOTHS.includes(c)).concat(CLOTHS);
     return cloths.map((c) => `<button type="button" role="radio" class="pic cloth" data-cloth="${c}" data-kind="${bindingKind(look)}" style="--c:${c}" aria-checked="${c === look.cloth}" aria-label="${CLOTH_NAMES[c] || 'Its own colour'}" title="${CLOTH_NAMES[c] || 'Its own colour'}"></button>`).join('');
   }
   cloths(box, look) {
@@ -609,61 +634,94 @@ export class PanelUI {
   bookLooks(meta, body, showCover) {
     const app = this.app;
     const q = (sel) => body.querySelector(sel);
-    const box = q('#d-covers');
+    const [fronts, designs, spines] = ['#d-covers', '#d-designs', '#d-spines'].map(q);
+    const there = () => this.panelMode === 'details' && document.contains(fronts);
     let turn = 0;
-    // its covers (the PDF's first page, a stamped one, a picture of yours), and its spine in the three ways there are
+    /** One way it could look: the thing itself, to tap. set: what of its look (meta.look) is then what. */
+    const choice = (set, value, name, on, pic, mine = '') => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      Object.assign(b.dataset, { set, value });
+      b.className = mine;
+      b.setAttribute('aria-pressed', on);
+      nameIt(b, name);
+      b.append(pic);
+      return b;
+    };
+    /** … with a picture of yours (none yet: an empty place, as wide as the one beside it). */
+    const mine = async (part, like) => {
+      const [set, name, draw] = OWN_PICTURES[part];
+      const has = !!(await store.getOwn(meta.id, part).catch(() => null));
+      const place = document.createElement('span');
+      if (has) place.append(await draw(app, meta, { ...meta.look, [set]: 'own' }, 104));
+      else place.style.width = like.style.width;
+      place.insertAdjacentHTML('beforeend', ICON.picture);
+      return choice(set, 'own', name, meta.look[set] === 'own', place, `own of-${part}${has ? '' : ' empty'}`);
+    };
+    const gap = () => Object.assign(document.createElement('span'), { className: 'gap' });
+    // its front (the PDF's first page, a stamped one, a picture of yours); its spine in the ways there are, and its back
     const covers = async () => {
       const t = ++turn;
       const { look } = meta;
-      const pics = [];
-      for (const [mode, name] of [['image', meta.text ? 'Its own cover' : "The PDF's first page"], ['cloth', 'Stamped']]) pics.push([`data-cover="${mode}"`, name, look.coverMode === mode, await coverPic(app, meta, { ...look, coverMode: mode }, 104)]);
-      const own = await store.getOwnCover(meta.id).catch(() => null);
-      const place = document.createElement('span');
-      if (own) place.append(await coverPic(app, meta, { ...look, coverMode: 'own' }, 104));
-      else place.style.width = pics[1][3].style.width;
-      place.insertAdjacentHTML('beforeend', ICON.picture);
-      pics.push([`data-cover="own" class="own${own ? '' : ' empty'}"`, 'A picture of your own', look.coverMode === 'own', place]);
-      for (const s of SPINES) pics.push([`data-spine="${s.key}"`, s.label, look.spineStyle === s.key, await spinePic(app, meta, { ...look, spineStyle: s.key }, 104)]);
-      if (t !== turn || this.panelMode !== 'details' || !document.contains(box)) return;
-      box.replaceChildren(
-        ...pics.flatMap(([attr, name, on, pic], i) => {
-          const b = document.createElement('div');
-          b.innerHTML = `<button type="button" ${attr} aria-pressed="${on}"></button>`;
-          const k = b.firstChild;
-          nameIt(k, name);
-          k.appendChild(pic);
-          if (i !== 3) return [k];
-          const gap = document.createElement('span');
-          gap.className = 'gap';
-          return [gap, k];
-        }),
-      );
+      const out = [[], []];
+      for (const [mode, name] of [['image', meta.text ? 'Its own cover' : "The PDF's first page"], ['cloth', 'Stamped']]) out[0].push(choice('coverMode', mode, name, look.coverMode === mode, await coverPic(app, meta, { ...look, coverMode: mode }, 104)));
+      const board = await backPic(app, meta, { ...look, back: undefined }, 104);
+      out[0].push(await mine('own', board));
+      for (const s of SPINES) out[1].push(choice('spineStyle', s.key, s.label, look.spineStyle === s.key, await spinePic(app, meta, { ...look, spineStyle: s.key }, 104)));
+      out[1].push(await mine('spine', out[1][0].firstChild), gap(), choice('back', '', 'A plain back', look.back !== 'own', board), await mine('back', board));
+      if (t !== turn || !there()) return;
+      fronts.replaceChildren(...out[0]);
+      spines.replaceChildren(...out[1]);
+      // the covers that can be stamped: first the one that suits the book, which it has until you choose another
+      designs.hidden = look.coverMode !== 'cloth';
+      if (designs.hidden) return;
+      const own = suits(meta);
+      const all = Object.keys(DESIGNS).sort((a, b) => (b === own) - (a === own));
+      for (const [i, key] of all.entries()) {
+        const pic = await coverPic(app, meta, { ...look, design: key }, 88);
+        await new Promise((r) => setTimeout(r)); // (one at a time: you may be scrolling)
+        if (t !== turn || !there()) return;
+        const b = choice('design', key === own ? '' : key, DESIGNS[key].name, designName(meta, look) === key, pic);
+        designs.children[i] ? designs.children[i].replaceWith(b) : designs.append(b);
+      }
     };
     covers();
-    const change = (patch) => {
-      app.setLook(meta, patch);
+    const anew = (this.coversAnew = (side) => {
+      if (!there()) return;
       covers();
-      showCover();
-    };
-    box.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      // (yours, for the first time or once more: which picture?)
-      if (b && b.dataset.cover === 'own' && (b.classList.contains('empty') || b.getAttribute('aria-pressed') === 'true')) return $('cover-input').click();
-      if (b) change(b.dataset.cover ? { coverMode: b.dataset.cover } : { spineStyle: b.dataset.spine });
+      showCover(side);
     });
-    $('cover-input').onchange = async (e) => {
+    // (what has been changed is turned to you)
+    const change = (patch, side) => {
+      app.setLook(meta, patch);
+      anew(side);
+    };
+    const input = $('cover-input');
+    for (const box of [fronts, designs, spines])
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        const { set, value } = b.dataset;
+        // (yours, for the first time or once more: which picture?)
+        if (b.classList.contains('own') && (b.classList.contains('empty') || b.getAttribute('aria-pressed') === 'true')) {
+          input.dataset.part = Object.keys(OWN_PICTURES).find((k) => OWN_PICTURES[k][0] === set);
+          return input.click();
+        }
+        change({ [set]: value || undefined }, SIDE_OF[set]);
+      });
+    input.onchange = async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
+      const { part } = input.dataset;
       try {
-        await app.setOwnCover(meta, file);
+        await app.setOwn(meta, part, file);
       } catch {
         this.toast(`Can’t read ${file.name}`, 3000);
         return;
       }
-      if (this.panelMode !== 'details' || !document.contains(box)) return;
-      covers();
-      showCover();
+      if (!there()) return;
+      anew(SIDE_OF[OWN_PICTURES[part][0]]);
       this.cloths(q('.cloths'), meta.look);
       q('.kinds').querySelectorAll('.pic').forEach((x) => x.style.setProperty('--c', meta.look.cloth));
     };

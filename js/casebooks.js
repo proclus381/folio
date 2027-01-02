@@ -11,9 +11,10 @@ import { FRONT, PITCH, SPINES, Shape, put } from './casework.js';
 import { fromOf } from './leaves.js';
 import { bare, partsOf } from './places.js';
 import { CARD, setShort, setStrip, STRIP, stripPicture, stripShape } from './marks.js';
+import { designName } from './designs.js';
 import { cordsOf, coverArt, spineArt } from './stamping.js';
 import * as store from './store.js';
-import { coverPicture } from './textures.js';
+import { coverPicture, spinePicture } from './textures.js';
 import { seedOf } from './years.js';
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -408,6 +409,9 @@ function printed(cv, w, h) {
   return { data, width: w, height: h };
 }
 
+/** A stored picture (a promise of its blob), unpacked; null: there is none. */
+const pictureOf = (blob) => blob.then((b) => b && createImageBitmap(b)).catch(() => null);
+
 /** What has been drawn is kept for a while: a book that is carried to another board stands there at once as it is. */
 const DRAWN = 24e6; // bytes
 const drawn = new Map();
@@ -428,7 +432,7 @@ function kept(key, make) {
 /** All that a book looks like from outside, in a line: as long as that is the same, so is its picture. */
 export function looksOf(app, m) {
   const r = app.paperFor(m);
-  return [m.id, m.title, m.author, m.pages, (m.aspect || 0).toFixed(4), !!m.rtl, fromOf(m), JSON.stringify(m.look), JSON.stringify(r.settings), (r.worn || 0).toFixed(2), app.bookcase?.turned.get(m.id) || 0].join('|');
+  return [m.id, m.title, m.author, m.pages, (m.aspect || 0).toFixed(4), !!m.rtl, fromOf(m), JSON.stringify(m.look), designName(m), JSON.stringify(r.settings), (r.worn || 0).toFixed(2), app.bookcase?.turned.get(m.id) || 0].join('|');
 }
 /** … and a board with what stands on it: two that say the same are the same. */
 export const printOf = (app, b) => `${b.two ? 2 : 1}${b.late ? 'l' : ''}/${b.items.map((it) => `${it.x.toFixed(2)}:${it.kind === 'book' ? `${it.face ? 'f' : 's'}${it.tip || ''}${looksOf(app, it.meta)}` : `${it.kind}${it.level ?? ''}${it.name}${it.count ?? ''}${it.tick ?? ''}`}`).join('/')}`;
@@ -584,15 +588,7 @@ export class Board {
         this.places.set(meta.id, place);
         mass.of(it, () => shutBook(mass, app, it, put(place.x, place.y, place.z, turned), where(r), face ? where(r2) : null));
         const print = `${looksOf(app, meta)}|${dots.toFixed(3)}`;
-        this.jobs.push(() => {
-          const make = () => {
-            const t = spineArt(meta, meta.look, d.arc, d.Hc, d.T + 0.35, 1, dots * S);
-            const p = fit({ ...t.image, up: true }, r.w, r.h);
-            t.dispose();
-            return p;
-          };
-          this.lay(kept(`${print}|spine`, make), r);
-        });
+        this.jobs.push(() => this.spine(it, r, `${print}|spine`, dots * S));
         if (r3) {
           // the slip that looks out of it: a leaf of paper, its end folded towards you over the books beside it
           const paper = { tint: SLIPS, kind: 2 };
@@ -674,6 +670,20 @@ export class Board {
       this.data.set(data.subarray(from, from + w * 4), ((r.y + y) * this.W + r.x) * 4);
     }
   }
+  spine({ meta, d }, r, print, res) {
+    const typeset = () => {
+      const t = spineArt(meta, meta.look, d.arc, d.Hc, d.T + 0.35, 1, res);
+      const p = fit({ ...t.image, up: true }, r.w, r.h);
+      t.dispose();
+      return p;
+    };
+    if (meta.look.spineStyle !== 'own' || drawn.has(print)) return void this.lay(kept(print, typeset), r);
+    return pictureOf(store.getOwn(meta.id, 'spine')).then((img) => {
+      if (this.gone) return;
+      this.lay(kept(print, img ? () => printed(spinePicture(img, d.arc, d.Hc, d.T + 0.35), r.w, r.h) : typeset), r);
+      img?.close?.();
+    });
+  }
   cover(it, r, print) {
     const have = drawn.get(print);
     if (have) return void this.lay(kept(print), r);
@@ -682,8 +692,8 @@ export class Board {
   async drawCover(it, r, print) {
     const { meta, d } = it;
     const { look } = meta;
-    const mine = look.coverMode === 'own' ? store.getOwnCover(meta.id) : look.coverMode === 'image' ? store.getCover(meta.id) : null;
-    const img = mine && (await mine.then((b) => b && createImageBitmap(b)).catch(() => null));
+    const mine = look.coverMode === 'own' ? store.getOwn(meta.id) : look.coverMode === 'image' ? store.getCover(meta.id) : null;
+    const img = mine && (await pictureOf(mine));
     if (this.gone) return;
     if (img) {
       const c = coverPicture(img, d.Wc / d.Hc);

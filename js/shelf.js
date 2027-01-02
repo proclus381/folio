@@ -11,20 +11,21 @@ import { makeSkin, setBindingArt } from './binding.js';
 import { GATES } from './roomlight.js';
 import { PAGE_EDGE } from './bookmats.js';
 import { seedOf } from './years.js';
-import { coverPicture, printedTexture } from './textures.js';
+import { coverPicture, printedTexture, spinePicture } from './textures.js';
 import { coverArt, spineArt } from './stamping.js';
 import { Mark, SHEET, STRIP } from './marks.js';
 import { bare, plates } from './places.js';
 import { fromOf, leavesOf } from './leaves.js';
 import { flagsOf, shelfFlagMesh, flagScreenBox, pickBox } from './markers.js';
 
-import { clamp, smoothDamp, smoothstep } from './anim.js';
+import { clamp, lerp, smoothDamp, smoothstep } from './anim.js';
 import * as store from './store.js';
 
 export const SHELF_Z = -36; // spine plane
 const FACE_PULL = 5; // face-out book comes forward this much
 const SPINE_GAP = 0.36;
 const FACE_GAP = 0.7;
+const SIDES = { spine: Math.PI / 2, back: Math.PI }; // how far a book is turned to show them
 const SECTION_GAP = 1.9; // between sections of a row: the card that marks the next one stands there
 const S = SHELF_SCALE;
 export const BASE_Y = -9.35; // the table's top: books stand on it
@@ -208,16 +209,16 @@ export class Shelf {
     const slot = new THREE.Group();
     slot.scale.setScalar(S);
     this.group.add(slot);
-    return { meta, d, rtl: !!meta.rtl, look: meta.look, tex: null, mats: null, model: null, slot, yaw: Math.PI / 2, yawV: { v: 0 }, coverState: 'none', x: 0, z: SHELF_Z, row: 0, off: null, marks: null, paperEdge: pr.edge };
+    return { meta, d, rtl: !!meta.rtl, look: meta.look, mats: null, model: null, slot, yaw: Math.PI / 2, yawV: { v: 0 }, coverState: 'none', coverTex: null, backTex: null, spineTex: null, x: 0, z: SHELF_Z, row: 0, off: null, marks: null, paperEdge: pr.edge };
   }
 
-  /** Build a title's book: its spine art, materials and model (the cover shows plain binding until its art exists). */
+  /** Build a title's book: its materials, spine art and model (the cover shows plain binding until its art exists). */
   buildModel(e) {
     if (e.model) return;
     const app = this.app;
     const pr = app.paperFor(e.meta);
-    e.tex = { spine: spineArt(e.meta, e.look, e.d.arc, e.d.Hc, e.d.T + 0.35, app.maxAniso) };
-    e.mats = makeBookMaterials(e.look, e.tex, app.shared, e.d, pr);
+    e.mats = makeBookMaterials(e.look, app.shared, e.d, pr);
+    this.dressSpine(e);
     e.model = new BookModel(e.d, e.meta.rtl ? { ...e.mats, cover: e.mats.back, back: e.mats.cover } : e.mats);
     e.model.group.position.copy(e.d.center).multiplyScalar(-1);
     e.slot.add(e.model.group);
@@ -235,11 +236,12 @@ export class Shelf {
     e.slot.remove(e.model.group);
     e.model.dispose();
     for (const k of ['cover', 'back', 'cloth', 'endpaper', 'spine', 'headband', 'edge']) e.mats[k].dispose(); // (the headband's texture is shared, cached by colour)
-    e.tex.spine.dispose();
-    if (e.coverTex) e.coverTex.dispose();
-    e.coverTex = null;
+    for (const k of ['spineTex', 'coverTex', 'backTex']) {
+      if (e[k]) e[k].dispose();
+      e[k] = null;
+    }
     e.coverState = 'none';
-    e.model = e.mats = e.tex = null;
+    e.model = e.mats = null;
   }
 
   /** Build the books near where each visible row stands, nearest first; let the far ones go. Returns whether any changed. */
@@ -331,11 +333,9 @@ export class Shelf {
     e.meta = meta;
     e.look = meta.look;
     if (!e.model) return; // (built with the new look when it comes near)
-    e.tex.spine.dispose();
-    e.tex.spine = spineArt(meta, meta.look, e.d.arc, e.d.Hc, e.d.T + 0.35, this.app.maxAniso);
-    setBindingArt(e.mats.spine, e.tex.spine);
-    restyleBookMaterials(e.mats, meta.look, true);
     this.releaseCover(e);
+    restyleBookMaterials(e.mats, meta.look, true);
+    this.dressSpine(e);
     this.ensureCover(e);
     this.syncMarkers(e);
   }
@@ -433,23 +433,58 @@ export class Shelf {
   }
 
   // ------------------------------------------------------------------ covers (lazy)
+  /** Artwork onto a part of a book (none: the plain binding). */
+  put(e, part, tex) {
+    const k = `${part}Tex`;
+    if (e[k]) e[k].dispose();
+    e[k] = tex;
+    setBindingArt(e.mats[part], tex);
+    e.mats[part].color.set(tex ? 0xffffff : e.look.cloth);
+    this.app.invalidate();
+  }
+  /** A picture of yours, cut for its part of the book; null: there is none, or it can't be read. */
+  async ownPicture(e, part) {
+    const blob = await store.getOwn(e.meta.id, part);
+    const img = blob && (await createImageBitmap(blob));
+    if (!img) return null;
+    const { d } = e;
+    const c = part === 'spine' ? spinePicture(img, d.arc, d.Hc, d.T + 0.35) : coverPicture(img, d.Wc / d.Hc);
+    img.close?.();
+    return c;
+  }
+  /** What is on its spine: its title, stamped, or a picture of yours (until that is there, what was on it before). */
+  dressSpine(e) {
+    const { d, mats } = e;
+    const job = (e.spineJob = {});
+    const typeset = () => this.put(e, 'spine', spineArt(e.meta, e.look, d.arc, d.Hc, d.T + 0.35, this.app.maxAniso));
+    if (e.look.spineStyle !== 'own') return typeset();
+    const here = () => e.mats === mats && e.spineJob === job;
+    this.ownPicture(e, 'spine')
+      .catch(() => null)
+      .then((c) => here() && (c ? this.put(e, 'spine', printedTexture(c, this.app.maxAniso)) : typeset()));
+  }
+
   ensureCover(e) {
     if (e.coverState !== 'none') return;
     this.buildModel(e);
     e.coverState = 'loading';
+    const { mats } = e;
+    const job = (e.coverJob = {});
+    const here = () => e.coverState !== 'none' && e.mats === mats && e.coverJob === job;
     const finish = (tex) => {
-      if (e.coverState !== 'loading' || !e.mats) return tex.dispose();
-      e.coverTex = tex;
-      setBindingArt(e.mats.cover, e.coverTex);
-      e.mats.cover.color.set(0xffffff);
+      if (e.coverState !== 'loading' || !here()) return tex.dispose();
+      this.put(e, 'cover', tex);
       e.coverState = 'ready';
-      this.app.invalidate();
     };
+    if (e.look.back === 'own')
+      this.ownPicture(e, 'back')
+        .then((c) => c && here() && this.put(e, 'back', printedTexture(c, this.app.maxAniso)))
+        .catch(() => {});
     // a typeset cover is stamped into the binding; a PDF's own cover, or a picture of yours, is printed on it
     const typeset = () => finish(coverArt(e.meta, e.look, e.d.Wc, e.d.Hc, this.app.maxAniso));
     if (e.look.coverMode === 'image' || e.look.coverMode === 'own') {
       const own = e.look.coverMode === 'own';
-      (own ? store.getOwnCover(e.meta.id) : store.getCover(e.meta.id))
+      (own ? store.getOwn(e.meta.id) : store.getCover(e.meta.id))
         .then((blob) => (blob ? createImageBitmap(blob) : null))
         .then((img) => {
           if (img) {
@@ -462,12 +497,7 @@ export class Shelf {
   }
 
   releaseCover(e) {
-    if (e.coverTex) e.coverTex.dispose();
-    e.coverTex = null;
-    if (e.mats) {
-      setBindingArt(e.mats.cover, null);
-      e.mats.cover.color.set(e.look.cloth);
-    }
+    if (e.mats) for (const part of ['cover', 'back']) this.put(e, part, null);
     e.coverState = 'none';
   }
 
@@ -494,6 +524,12 @@ export class Shelf {
     return F;
   }
 
+
+  /** The book in front turns this side to you: its 'front', 'spine' or 'back'; by itself it turns its front to you again when you go on to another. */
+  turnRound(id, side = 'front') {
+    this.around = side === 'front' ? null : { id, side };
+    this.app.invalidate();
+  }
 
   // ------------------------------------------------------------------ navigation
   get count() {
@@ -841,6 +877,7 @@ export class Shelf {
       const sel = clamp(Math.round(pc), 0, n - 1);
       if (sel !== row.selected) {
         row.selected = sel;
+        this.around = null;
         this.onSelect && this.onSelect(row.entries[sel], sel);
       }
     }
@@ -852,9 +889,14 @@ export class Shelf {
     for (let i = 0; i < n; i++) {
       const e = row.entries[i];
       const f = faceAllowed ? smoothstep(0, 1, clamp(1 - Math.abs(i - pc), 0, 1)) : 0;
-      const target = (Math.PI / 2) * (1 - f);
+      // (turned round in its place, which stays as wide as it is until its front is before you again)
+      const side = f && this.around && this.around.id === e.meta.id ? SIDES[this.around.side] : 0;
+      if (side) e.turning = true;
+      else if (e.turning && (!f || e.yaw < 0.004)) e.turning = false;
+      e.hold = e.turning ? f : 0;
+      const target = (Math.PI / 2) * (1 - f) + side * f;
       const prev = e.yaw;
-      e.yaw = dt > 0 ? smoothDamp(e.yaw, target, e.yawV, smoothT, dt) : target;
+      e.yaw = dt > 0 ? smoothDamp(e.yaw, target, e.yawV, e.turning ? 0.3 : smoothT, dt) : target;
       if (Math.abs(e.yaw - prev) > 1e-5) moving = true;
       // lazily hold covers for books near the centre of the current shelf
       const dist = Math.abs(i - pc);
@@ -878,8 +920,8 @@ export class Shelf {
       }
       const c = Math.cos(e.yaw);
       const s = Math.sin(e.yaw);
-      const face = c; // 1 when face-out
-      const w = (Math.abs(c) * e.d.closedW + Math.abs(s) * e.d.T) * S + SPINE_GAP + (FACE_GAP - SPINE_GAP) * face;
+      const face = Math.max(Math.abs(c), e.hold); // 1 when face-out
+      const w = lerp((Math.abs(c) * e.d.closedW + Math.abs(s) * e.d.T) * S, e.d.closedW * S, e.hold) + SPINE_GAP + (FACE_GAP - SPINE_GAP) * face;
       centers[i] = x + w / 2;
       x += w;
       e.footprint = w;
@@ -900,7 +942,7 @@ export class Shelf {
       // the slot pivots at the book's centre, so step back by the rotated half-depth
       const halfDepth = (Math.abs(Math.sin(e.yaw)) * e.d.closedW + Math.abs(face) * e.d.T) * 0.5 * S;
       e.x = xi;
-      e.z = SHELF_Z + FACE_PULL * Math.max(0, face) - halfDepth;
+      e.z = SHELF_Z + FACE_PULL * Math.max(Math.abs(face), e.hold) - halfDepth;
       let y = BASE_Y + offY + (e.d.Hc * S) / 2;
       let px = xi;
       let pz = e.z + offZ;

@@ -1,9 +1,8 @@
-// A book's colours, and the little that is painted here: a picture cover, a shut book's headband, the page that stands in
+// Colours, and the little that is painted here: a picture on a cover or a spine, a shut book's headband, the page that stands in
 // while the real one is drawn. (Lettering and ornament: stamping.js. Paper: papermaps.js. Cloth and leather: binding.js.)
 
 import * as THREE from 'three';
-import { hash01, rng, clamp } from './anim.js';
-import { defaultBinding } from './binding.js';
+import { rng, clamp } from './anim.js';
 
 export const FONTS = {
   caps: '"Folio Caps", "Folio Serif", Georgia, serif',
@@ -47,7 +46,7 @@ export function luminance(hex) {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
-function hexToHsl(hex) {
+export function hexToHsl(hex) {
   let [r, g, b] = hexToRgb(hex).map((v) => v / 255);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
@@ -64,46 +63,13 @@ function hexToHsl(hex) {
   }
   return [h, s, l];
 }
-function hslToHex(h, s, l) {
+export function hslToHex(h, s, l) {
   const f = (n) => {
     const k = (n + h * 12) % 12;
     const a = s * Math.min(l, 1 - l);
     return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   };
   return rgbToHex([f(0) * 255, f(8) * 255, f(4) * 255]);
-}
-
-/** Turn an arbitrary colour into something that reads as bookcloth. */
-export function clothify(hex) {
-  const [h, s, l] = hexToHsl(hex);
-  return hslToHex(h, clamp(s * 0.85, 0.04, 0.62), clamp(l, 0.16, 0.74));
-}
-
-/** Choose the binding look for a book. */
-export function chooseLook(id, title, analysis) {
-  const r = rng(hash01(id + title));
-  let cloth;
-  if (analysis && analysis.designed && (analysis.edge || analysis.dominant)) {
-    cloth = clothify(analysis.edge || analysis.dominant);
-  } else {
-    cloth = CLOTHS[Math.floor(hash01(title || id, 7) * CLOTHS.length)];
-  }
-  const dark = luminance(cloth) < 0.3;
-  // stamped foils: gold, pale gold or ivory on dark cloth (the same family on every book), ink colours on light
-  const foils = dark ? ['#d9ab5f', '#e2c48a', '#f0ece2'] : ['#1d1b19', '#7a1f2b', '#1f3b7a', '#1d1b19'];
-  const accent = foils[Math.floor(r() * foils.length)];
-  const ink = dark ? '#efebe2' : '#1f1d1a';
-  const motifs = ['rings', 'grid', 'waves', 'stack', 'orbit'];
-  return {
-    cloth,
-    ink,
-    accent,
-    spineStyle: 'serif', // every book in the same type (see makeSpineCanvas); Details offers mono and sans
-    type: 2,
-    motif: motifs[Math.floor(r() * motifs.length)],
-    coverMode: analysis && analysis.designed ? 'image' : 'cloth',
-    material: defaultBinding(),
-  };
 }
 
 /** Palette for the "color" theme, derived from the selected book. */
@@ -200,7 +166,7 @@ export function standInPage(aspect = 0.7, { lines = true, tone = null } = {}) {
   return c;
 }
 
-/** A PDF's own first page as a cover: as large as the board, cut off where it is too long or too wide. */
+/** A PDF's own first page as a cover, or a picture of yours on a board: as large as the board, cut off where it is too long or too wide. */
 export function coverPicture(image, aspect) {
   const { width: iw, height: ih } = image;
   const W = Math.round(Math.min(1024, Math.max(512, Math.min(iw, ih * aspect))));
@@ -212,6 +178,42 @@ export function coverPicture(image, aspect) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
   ctx.drawImage(image, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+  return c;
+}
+
+/**
+ * A picture of yours on a spine: as high as the spine, never cut off above or below, for the title is there. Its middle is where it is seen from the
+ * front (face, of the whole width arc; cm): it is made a little wider or narrower for that; if it is slimmer still, what lies at its edges goes on to
+ * either side, as on a printed wrapper.
+ */
+export function spinePicture(image, arc, H, face) {
+  const { width: iw, height: ih } = image;
+  const h = Math.round(clamp(ih, 768, 1536));
+  const w = Math.max(48, Math.round((h * arc) / H));
+  const c = makeCanvas(w, h);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high';
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, w, h);
+  const own = (h * iw) / ih;
+  const seen = (w * Math.min(face, arc)) / arc;
+  // (a little wider or narrower is no harm to its letters; a picture that is no spine at all isn't touched)
+  const on = own < seen ? Math.min(seen, own * 1.16) : own > 1.6 * w ? own : Math.max(seen, own * 0.86);
+  const at = (w - on) / 2;
+  if (at > 0) {
+    // (each row's colour at the edge, evened out over a few columns: bands and frames run on)
+    const edge = Math.max(1, Math.round(iw * 0.02));
+    for (const [from, to] of [[0, 0], [iw - edge, w / 2]]) {
+      const thin = makeCanvas(1, h);
+      const t = thin.getContext('2d');
+      t.imageSmoothingQuality = 'high';
+      t.drawImage(image, from, 0, edge, ih, 0, 0, 1, h);
+      x.imageSmoothingEnabled = false;
+      x.drawImage(thin, to, 0, w / 2, h);
+      x.imageSmoothingEnabled = true;
+    }
+  }
+  x.drawImage(image, at, 0, on, h);
   return c;
 }
 

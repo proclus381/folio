@@ -573,11 +573,11 @@ export class BookModel {
 // ------------------------------------------------------------------------------------------- materials
 /**
  * The per-book material set. Boards, spine and the insides of the boards are all the binding (cloth or leather, see
- * binding.js) in the book's colour; `tex.spine` is the spine's artwork + stamp texture. The front cover gets its
- * artwork later (shelf.ensureCover) and shows the plain binding until then. `gates` (roomlight.js): the neighbours that
+ * binding.js) in the book's colour. The spine, the front cover and a back with a picture of yours get their artwork
+ * later (shelf.js) and show the plain binding until then. `gates` (roomlight.js): the neighbours that
  * stand in its light, shared by all of a book's materials.
  */
-export function makeBookMaterials(look, tex, shared, d, paper) {
+export function makeBookMaterials(look, shared, d, paper) {
   const kind = bindingKind(look);
   const color = new THREE.Color(look.cloth);
   const gates = makeGates();
@@ -591,11 +591,9 @@ export function makeBookMaterials(look, tex, shared, d, paper) {
   edges.polygonOffset = true;
   edges.polygonOffsetFactor = 4;
   edges.polygonOffsetUnits = 4;
-  const spine = makeSkin({ binding: kind, face: [d.arc, d.Hc], stamped: true, wear: true, part: 2, gates });
-  spine.uniforms.dye.value.copy(color);
+  const spine = makeSkin({ binding: kind, color, face: [d.arc, d.Hc], stamped: true, wear: true, part: 2, gates });
   spine.userData.size = [d.Hc, d.T + 0.35];
   raiseCords(spine, look);
-  setBindingArt(spine, tex.spine);
   const headband = makeSkin({ map: headbandTexture(color), rough: 0.5, gates });
   return { cover, back, cloth: edges, endpaper: inner, spine, headband, edge: blockMaterial(shared, paper, gates), gates };
 }
@@ -625,13 +623,12 @@ export function ageBookMaterials(mats, r, seed, d) {
   u.page.value.set(d.Wp, d.Hp, seed);
 }
 
-/** Recolour / change the binding of a material set in place. */
+/** Recolour / change the binding of a material set in place. plain: its boards have no artwork now. */
 export function restyleBookMaterials(mats, look, plain) {
   const kind = bindingKind(look);
   const cloth = new THREE.Color(look.cloth);
   for (const k of ['cover', 'back', 'endpaper', 'cloth', 'spine']) setBindingKind(mats[k], kind);
-  for (const k of ['back', 'endpaper', 'cloth']) mats[k].color.copy(cloth);
-  if (plain) mats.cover.color.copy(cloth);
+  for (const k of ['endpaper', 'cloth', ...(plain ? ['cover', 'back'] : [])]) mats[k].color.copy(cloth);
   for (const k of ['cover', 'back', 'cloth', 'spine']) mats[k].uniforms.dye.value.copy(cloth);
   raiseCords(mats.spine, look);
   setBindingArt(mats.headband, headbandTexture(cloth));

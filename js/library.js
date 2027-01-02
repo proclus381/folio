@@ -3,8 +3,9 @@
 
 import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
 import { NUMS, pdfNames } from './text.js';
-import { chooseLook } from './textures.js';
+import { chooseLook, dye, Dyes } from './looks.js';
 import { bookDims } from './book3d.js';
+import { sleep } from './clock.js';
 import { aboutIn, learn } from './facts.js';
 import { strokePolygons, strokeLook } from './ink.js';
 import { fromFor, realPage, startOf } from './leaves.js';
@@ -24,12 +25,13 @@ function newId() {
  *   sectionFor(file)  their section on it (a folder's subfolder), or null
  *   onAdded(meta)     after each book is stored
  *   news              they have no place yet (putaway.js)
+ *   ask(meta)         what the lists know of it, for its cover goes by that; ask(null): they will be wanted soon
  *   about             from the catalogue: { source, title, author, sure (what it says of the book counts more than the file) }
  * @returns {Promise<{added: object[], skipped: string[], failed: string[], known: {meta, file}[], twins: {meta, file}[]}>}
  *   known: files that were already in the library, with the book they are; twins: those that came twice just now, with the book the first
  *   of them has become, and when (at) it would have come here
  */
-export async function importFiles(files, existing, onProgress, { shelf = null, shelfName = null, order = null, sectionFor = null, onAdded = null, about = null, news = false } = {}) {
+export async function importFiles(files, existing, onProgress, { shelf = null, shelfName = null, order = null, sectionFor = null, onAdded = null, about = null, news = false, ask = null } = {}) {
   const added = [];
   const skipped = [];
   const failed = [];
@@ -37,6 +39,12 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
   const byPrint = new Map(existing.filter((m) => m.fingerprint).map((m) => [m.fingerprint, m]));
   const twins = [];
   const fresh = new Map(); // what has come in just now: print → book
+  const dyes = new Dyes(existing);
+  const bind = async (meta) => {
+    // (the lists may still be on their way: then it is bound without them, and gets its own cover later)
+    if (ask && !(await Promise.race([ask(meta).then(() => true, () => true), sleep(2500)]))) ask = null;
+    dye(meta, dyes);
+  };
   const list = [...files];
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
@@ -58,8 +66,10 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
           else twins.push({ meta: fresh.get(fp), file, at: { addedAt: Date.now() + i, ...(order != null ? { order: order + i } : {}) } });
           continue;
         }
+        ask?.(null);
         const { meta, pdf, cover, made } = await makeBook(file, buf, fp, (x) => onProgress && onProgress(i + x - 0.5, list.length, file.name));
         Object.assign(meta, { addedAt: Date.now() + i, ...(about && { source: about.source }), ...(about && about.title && about.sure && { title: curly(about.title) }), ...(about && about.author && (about.sure || !meta.author) && { author: about.author }), shelf, shelfName, section: (shelf && sectionFor && sectionFor(file)) || null, ...(news ? { fresh: true } : {}), ...(order != null ? { order: order + i } : {}) });
+        await bind(meta);
         await store.addBook(meta, pdf, cover, made);
         fresh.set(fp, meta);
         added.push(meta);
@@ -77,6 +87,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         else twins.push({ meta: fresh.get(fp), file, at: { addedAt: Date.now() + i, ...(order != null ? { order: order + i } : {}) } });
         continue;
       }
+      ask?.(null);
       const m = await readMeta(doc, file.name);
       if (about && about.sure) Object.assign(m, { title: curly(about.title || m.title), author: about.author || m.author });
       const outline = await readOutline(doc);
@@ -118,6 +129,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
       await namePages(meta, doc);
       if ((about && about.rtl) || (await readsLeft(doc))) turnAround(meta);
+      await bind(meta);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       fresh.set(fp, meta);
       added.push(meta);
@@ -220,8 +232,8 @@ async function makeBook(file, buf, fingerprint, step, id = newId()) {
   }
 }
 
-/** A wrapped book has come (parcels.js): it keeps its place and all that is known of it. → its meta now */
-export async function arrive(was, file, { step = null } = {}) {
+/** A wrapped book has come (parcels.js): it keeps its place and all that is known of it. among: the books it stands with. → its meta now */
+export async function arrive(was, file, { step = null, among = [] } = {}) {
   const buf = await file.arrayBuffer();
   const { meta, pdf, cover, made } = await makeBook(file, buf, await printOf(buf), step, was.id);
   const { row } = was.wrap;
@@ -231,6 +243,7 @@ export async function arrive(was, file, { step = null } = {}) {
   const facts = meta.facts;
   for (const k of ['source', 'addedAt', 'openedAt', 'shelf', 'shelfName', 'section', 'order', 'fresh', 'facts', 'gone']) if (was[k] !== undefined) meta[k] = was[k];
   if (facts) for (const k of ['series', 'sub', 'lang']) if (facts[k]) learn(meta, { [k]: facts[k] }, facts.by?.[k] || 'file');
+  dye(meta, new Dyes(among));
   await store.addBook(meta, pdf, cover, made);
   return meta;
 }

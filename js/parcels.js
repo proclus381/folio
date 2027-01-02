@@ -191,7 +191,7 @@ export class Parcels {
       while (this.first !== j.id && app.busy && this.run === run) await sleep(400);
       const m = app.metas.find((x) => x.id === j.id);
       if (!m?.wrap || j.stop.signal.aborted) return;
-      const made = await arrive(m, j.file, { step: (p) => this.step(m.id, 0.75 + 0.25 * p) });
+      const made = await arrive(m, j.file, { among: app.metas, step: (p) => this.step(m.id, 0.75 + 0.25 * p) });
       const now = app.metas.find((x) => x.id === j.id);
       if (!now) return; // (taken back meanwhile)
       for (const k of Object.keys(now)) if (!(k in made)) delete now[k];

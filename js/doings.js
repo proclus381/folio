@@ -152,7 +152,10 @@ export class Doings {
         else m[k] = as[to][k];
       }
       books.push(m);
-      if (as[0].title !== as[1].title || as[0].author !== as[1].author) app.shelf.refreshEntry(m); // (it is on its spine)
+      if (as[0].title !== as[1].title || as[0].author !== as[1].author) {
+        app.calledAnew(m, as[0].author !== as[1].author);
+        app.shelf.refreshEntry(m); // (it is on its spine)
+      }
     }
     if (step.shelves) {
       app.shelves = shelvesBack(app.shelves, step.shelves[from], step.shelves[to]);
